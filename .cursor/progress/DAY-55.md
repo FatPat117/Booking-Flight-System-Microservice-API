@@ -1,6 +1,6 @@
 # Day 55 — Maintenance before phase E
 
-Status: in progress. Steps 0, A and B completed. Step C and [R0 verification](../../docs/phase-e-plan.md#maintenance-before-e--separate-changes) are pending.
+Status: in progress. Steps 0, A, B and C completed. [R0 verification](../../docs/phase-e-plan.md#maintenance-before-e--separate-changes) is pending.
 
 ## Step 0 — Remeasure the API unit baseline
 
@@ -142,4 +142,23 @@ returned `404` where it expected `422`. Another run hit the 60-second timeout in
 cancellation). The timeout's cause and its relationship to Day 53's hang remain open.
 See the [historical runs, timer control and verification](evidence/day-55-step-b-simulator.md).
 
-**Next:** Step C investigates the intermittent HTTP assertions. R0 verification follows Step C.
+## Step C — Own the IPv4 listener in API HTTP tests
+
+The booking and flight business clocks are injected. The booking suite passed on either side
+of its December departure in a clock control. On the original harness, booking alone failed
+in 5/35 runs. Affected requests included HTTP 404 responses without the expected test-server
+marker and with plain text or HTML bodies. That pointed to an alternate responder on IPv4
+loopback, while the test was listening on the IPv6 wildcard address.
+
+Binding an IPv4 control server to the wildcard server's existing port switched the response
+from the test's 422 to the control's 404. Closing it restored the 422. A silent peer could
+leave the request pending. On the repaired IPv4 server, a competing bind failed with
+`EADDRINUSE`. A second control reproduced the historical booking payment `201 !== 409` by
+misrouting an unchecked setup payment. The existing test now checks that setup paid successfully.
+The historical flight hangs still lack a socket trace to establish their exact cause.
+
+All API HTTP tests now use an [explicit IPv4 fixture](../../api/tests/fixtures/http-client.ts)
+with test-owned cleanup. Booking and flight each passed all 35 focused runs after the fix,
+with 45 and 79 tests per run respectively. See the [captured responses and controls](evidence/day-55-step-c-http.md).
+
+**Next:** Run the R0 certification matrix on the repaired revision.

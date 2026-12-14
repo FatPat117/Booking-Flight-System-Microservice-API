@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import type { Express } from "express";
+import test, { type TestContext } from "node:test";
 import jwt from "jsonwebtoken";
-import request from "supertest";
 
 import { createApp } from "../src/app.js";
 import { createRegisterAircraft } from "../src/aircraft/register-aircraft.js";
@@ -27,6 +25,7 @@ import {
   createUnusedPayForBooking,
   type InMemoryAuditRecorder,
 } from "./fakes/in-memory.js";
+import { createHttpClient, type HttpTestClient } from "./fixtures/http-client.js";
 import { TEST_AIRPORTS } from "./fixtures/flights.js";
 
 const TEST_JWT_SECRET = "test-jwt-secret-at-least-32-chars!!";
@@ -64,7 +63,7 @@ const A321 = {
 
 const silentLogger: Logger = { info() {}, warn() {}, error() {} };
 
-function createContext(): { app: Express; audit: InMemoryAuditRecorder } {
+async function createContext(t: TestContext): Promise<{ client: HttpTestClient; audit: InMemoryAuditRecorder }> {
   const flightRepository = createInMemoryFlightRepository();
   const airportRepository = createInMemoryAirportRepository();
   const aircraftRepository = createInMemoryAircraftRepository();
@@ -105,27 +104,27 @@ function createContext(): { app: Express; audit: InMemoryAuditRecorder } {
     jwtSecret: TEST_JWT_SECRET,
   });
 
-  return { app, audit };
+  return { client: await createHttpClient(t, app), audit };
 }
 
-function postAs(app: Express, path: string, bearer: string | undefined) {
-  const builder = request(app).post(path);
+function postAs(client: HttpTestClient, path: string, bearer: string | undefined) {
+  const builder = client.post(path);
   return bearer === undefined
     ? builder
     : builder.set("Authorization", `Bearer ${bearer}`);
 }
 
-test("write routes need a token (401) and the admin role (403)", async () => {
-  const { app, audit } = createContext();
+test("write routes need a token (401) and the admin role (403)", async (t) => {
+  const { client, audit } = await createContext(t);
 
   for (const [path, body] of [
     ["/api/airports", DAD],
     ["/api/aircraft", A321],
   ] as const) {
-    const anonymous = await postAs(app, path, undefined).send(body);
+    const anonymous = await postAs(client, path, undefined).send(body);
     assert.equal(anonymous.status, 401, path);
 
-    const user = await postAs(app, path, USER).send(body);
+    const user = await postAs(client, path, USER).send(body);
     assert.equal(user.status, 403, path);
     assert.equal(user.body.error.code, "FORBIDDEN", path);
   }
@@ -133,10 +132,10 @@ test("write routes need a token (401) and the admin role (403)", async () => {
   assert.equal(audit.records.length, 0);
 });
 
-test("POST /api/airports sends sgn and gets SGN back (201), then 409 on the same code", async () => {
-  const { app, audit } = createContext();
+test("POST /api/airports sends sgn and gets SGN back (201), then 409 on the same code", async (t) => {
+  const { client, audit } = await createContext(t);
 
-  const created = await postAs(app, "/api/airports", ADMIN).send(DAD);
+  const created = await postAs(client, "/api/airports", ADMIN).send(DAD);
 
   assert.equal(created.status, 201);
   assert.equal(created.body.code, "DAD");
@@ -147,7 +146,7 @@ test("POST /api/airports sends sgn and gets SGN back (201), then 409 on the same
     id: ADMIN_ACCOUNT,
   });
 
-  const duplicate = await postAs(app, "/api/airports", ADMIN).send({
+  const duplicate = await postAs(client, "/api/airports", ADMIN).send({
     ...DAD,
     code: "DAD",
   });
@@ -156,10 +155,10 @@ test("POST /api/airports sends sgn and gets SGN back (201), then 409 on the same
   assert.equal(duplicate.body.error.code, "AIRPORT_ALREADY_EXISTS");
 });
 
-test("POST /api/airports rejects an unknown time zone with 422 naming the field", async () => {
-  const { app } = createContext();
+test("POST /api/airports rejects an unknown time zone with 422 naming the field", async (t) => {
+  const { client } = await createContext(t);
 
-  const response = await postAs(app, "/api/airports", ADMIN).send({
+  const response = await postAs(client, "/api/airports", ADMIN).send({
     ...DAD,
     timeZone: "Asia/Not_A_Zone",
   });
@@ -172,14 +171,14 @@ test("POST /api/airports rejects an unknown time zone with 422 naming the field"
   );
 });
 
-test("GET /api/airports is public, ordered by code and paged", async () => {
-  const { app } = createContext();
+test("GET /api/airports is public, ordered by code and paged", async (t) => {
+  const { client } = await createContext(t);
 
   for (const code of ["SGN", "HAN", "DAD"]) {
-    await postAs(app, "/api/airports", ADMIN).send({ ...DAD, code });
+    await postAs(client, "/api/airports", ADMIN).send({ ...DAD, code });
   }
 
-  const response = await request(app).get("/api/airports?pageSize=2");
+  const response = await client.get("/api/airports?pageSize=2");
 
   assert.equal(response.status, 200);
   assert.deepEqual(
@@ -193,14 +192,14 @@ test("GET /api/airports is public, ordered by code and paged", async () => {
     totalPages: 2,
   });
 
-  const invalid = await request(app).get("/api/airports?page=0");
+  const invalid = await client.get("/api/airports?page=0");
   assert.equal(invalid.status, 422);
 });
 
-test("POST /api/aircraft returns seat counts per fare class (201), then 409 on the same registration", async () => {
-  const { app, audit } = createContext();
+test("POST /api/aircraft returns seat counts per fare class (201), then 409 on the same registration", async (t) => {
+  const { client, audit } = await createContext(t);
 
-  const created = await postAs(app, "/api/aircraft", ADMIN).send({
+  const created = await postAs(client, "/api/aircraft", ADMIN).send({
     ...A321,
     registration: "vn-a321",
   });
@@ -212,16 +211,16 @@ test("POST /api/aircraft returns seat counts per fare class (201), then 409 on t
   assert.equal(created.body.seats, undefined);
   assert.equal(audit.records[0]?.action, "AIRCRAFT_REGISTERED");
 
-  const duplicate = await postAs(app, "/api/aircraft", ADMIN).send(A321);
+  const duplicate = await postAs(client, "/api/aircraft", ADMIN).send(A321);
 
   assert.equal(duplicate.status, 409);
   assert.equal(duplicate.body.error.code, "AIRCRAFT_ALREADY_EXISTS");
 });
 
-test("POST /api/aircraft with overlapping cabins is 422 naming the duplicated seat 12A", async () => {
-  const { app, audit } = createContext();
+test("POST /api/aircraft with overlapping cabins is 422 naming the duplicated seat 12A", async (t) => {
+  const { client, audit } = await createContext(t);
 
-  const response = await postAs(app, "/api/aircraft", ADMIN).send({
+  const response = await postAs(client, "/api/aircraft", ADMIN).send({
     ...A321,
     seatLayout: {
       cabins: [
@@ -237,10 +236,10 @@ test("POST /api/aircraft with overlapping cabins is 422 naming the duplicated se
   assert.equal(audit.records.length, 0);
 });
 
-test("POST /api/aircraft asking for a billion rows is 422 (input amplification)", async () => {
-  const { app } = createContext();
+test("POST /api/aircraft asking for a billion rows is 422 (input amplification)", async (t) => {
+  const { client } = await createContext(t);
 
-  const response = await postAs(app, "/api/aircraft", ADMIN).send({
+  const response = await postAs(client, "/api/aircraft", ADMIN).send({
     ...A321,
     seatLayout: {
       cabins: [

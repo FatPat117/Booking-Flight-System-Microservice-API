@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import type { Express } from "express";
+import test, { type TestContext } from "node:test";
 import jwt from "jsonwebtoken";
-import request from "supertest";
 
 import type { AircraftRepository } from "../src/aircraft/aircraft-repository.js";
 import { createApp } from "../src/app.js";
@@ -47,6 +45,7 @@ import {
   type InMemoryAuditRecorder,
   type InMemoryBookingRepository,
 } from "./fakes/in-memory.js";
+import { createHttpClient, type HttpTestClient } from "./fixtures/http-client.js";
 
 const TEST_JWT_SECRET = "test-jwt-secret-at-least-32-chars!!";
 const FIXED_TIME = new Date("2026-07-20T00:00:00.000Z");
@@ -76,21 +75,21 @@ function createMemoryLogger(): Logger {
   };
 }
 
-/** Per-app access to the aircraft fake seedFlight registers aircraft in. */
-const seedAccess = new WeakMap<Express, AircraftRepository>();
+/** Per-client access to the aircraft fake seedFlight registers aircraft in. */
+const seedAccess = new WeakMap<HttpTestClient, AircraftRepository>();
 
 /** One clock for every use case of an app; tests move it to lapse holds. */
 type TestClock = { now: Date };
 
-function createContext(): {
-  app: Express;
+async function createContext(t: TestContext): Promise<{
+  client: HttpTestClient;
   audit: InMemoryAuditRecorder;
   clock: TestClock;
   /** For the expiry job's sweep, which no route exposes. */
   bookingRepository: InMemoryBookingRepository;
   /** Scripted charges and refunds; counts every call. */
   gateway: FakePaymentGateway;
-} {
+}> {
   const clock: TestClock = { now: FIXED_TIME };
   const getCurrentTime = () => clock.now;
   const flights = createInMemoryFlightStore();
@@ -155,8 +154,9 @@ function createContext(): {
     jwtSecret: TEST_JWT_SECRET,
   });
 
-  seedAccess.set(app, aircraftRepository);
-  return { app, audit, clock, bookingRepository, gateway };
+  const client = await createHttpClient(t, app);
+  seedAccess.set(client, aircraftRepository);
+  return { client, audit, clock, bookingRepository, gateway };
 }
 
 let flightSequence = 0;
@@ -167,12 +167,12 @@ let flightSequence = 0;
  * then opens it for sale through the API unless `open` is false.
  */
 async function seedFlight(
-  app: Express,
+  client: HttpTestClient,
   seats = 5,
   { open = true }: { open?: boolean } = {},
 ): Promise<string> {
   flightSequence += 1;
-  const aircraftRepository = seedAccess.get(app);
+  const aircraftRepository = seedAccess.get(client);
   assert.ok(aircraftRepository);
 
   const registration = `VN-B${String(flightSequence).padStart(3, "0")}`;
@@ -184,7 +184,7 @@ async function seedFlight(
     seats: makeSeats(seats),
   });
 
-  const response = await request(app)
+  const response = await client
     .post("/api/flights")
     .set("Authorization", `Bearer ${ADMIN}`)
     .send({
@@ -201,7 +201,7 @@ async function seedFlight(
   const flightId = response.body.id as string;
 
   if (open) {
-    const opened = await request(app)
+    const opened = await client
       .post(`/api/flights/${flightId}/open`)
       .set("Authorization", `Bearer ${ADMIN}`);
     assert.equal(opened.status, 200);
@@ -213,7 +213,7 @@ async function seedFlight(
 type PassengerBody = { name: string; seat?: string };
 
 function book(
-  app: Express,
+  client: HttpTestClient,
   accessToken: string,
   flightId: string,
   passengers: PassengerBody[] = [{ name: "Alice" }],
@@ -221,7 +221,7 @@ function book(
 ) {
   // Without seats the request names a fare class (Decision 17); with seats it must not.
   const auto = passengers.every((passenger) => passenger.seat === undefined);
-  return request(app)
+  return client
     .post(`/api/flights/${flightId}/bookings`)
     .set("Authorization", `Bearer ${accessToken}`)
     .send(auto ? { fareClass, passengers } : { passengers });
@@ -233,8 +233,8 @@ function seatsOf(body: { passengers: Array<{ name: string; seat: string }> }) {
 }
 
 /** Seat code → status, from the public seat map. */
-async function seatStatuses(app: Express, flightId: string) {
-  const response = await request(app).get(`/api/flights/${flightId}/seats`);
+async function seatStatuses(client: HttpTestClient, flightId: string) {
+  const response = await client.get(`/api/flights/${flightId}/seats`);
   assert.equal(response.status, 200);
   const statuses: Record<string, string> = {};
   for (const row of response.body.rows as Array<{ seats: Array<{ code: string; status: string }> }>) {
@@ -245,9 +245,9 @@ async function seatStatuses(app: Express, flightId: string) {
   return statuses;
 }
 
-async function seedBooking(app: Express, accessToken: string): Promise<string> {
-  const flightId = await seedFlight(app);
-  const response = await book(app, accessToken, flightId);
+async function seedBooking(client: HttpTestClient, accessToken: string): Promise<string> {
+  const flightId = await seedFlight(client);
+  const response = await book(client, accessToken, flightId);
   assert.equal(response.status, 201);
   return response.body.id as string;
 }
@@ -260,11 +260,11 @@ function as(accessToken: string) {
 // Creating a booking
 // ---------------------------------------------------------------------------
 
-test("POST booking returns 201 owned by the caller, with a Location that GET resolves", async () => {
-  const { app } = createContext();
-  const flightId = await seedFlight(app, 2);
+test("POST booking returns 201 owned by the caller, with a Location that GET resolves", async (t) => {
+  const { client } = await createContext(t);
+  const flightId = await seedFlight(client, 2);
 
-  const created = await book(app, USER_A, flightId, [{ name: "Alice Nguyen" }]);
+  const created = await book(client, USER_A, flightId, [{ name: "Alice Nguyen" }]);
 
   assert.equal(created.status, 201);
   assert.equal(created.body.flightId, flightId);
@@ -284,28 +284,28 @@ test("POST booking returns 201 owned by the caller, with a Location that GET res
   assert.match(created.body.reference, /^[A-HJ-NP-Z2-9]{6}$/);
   assert.equal(created.headers.location, `/api/bookings/${created.body.id}`);
 
-  const fetched = await request(app).get(created.headers.location ?? "").set(as(USER_A));
+  const fetched = await client.get(created.headers.location ?? "").set(as(USER_A));
   assert.equal(fetched.status, 200);
   assert.deepEqual(fetched.body, created.body);
 });
 
-test("POST booking returns 409 NOT_ENOUGH_SEATS when the flight has no seat left", async () => {
-  const { app } = createContext();
-  const flightId = await seedFlight(app, 1);
+test("POST booking returns 409 NOT_ENOUGH_SEATS when the flight has no seat left", async (t) => {
+  const { client } = await createContext(t);
+  const flightId = await seedFlight(client, 1);
 
-  assert.equal((await book(app, USER_A, flightId)).status, 201);
-  const second = await book(app, USER_B, flightId, [{ name: "Bob" }]);
+  assert.equal((await book(client, USER_A, flightId)).status, 201);
+  const second = await book(client, USER_B, flightId, [{ name: "Bob" }]);
 
   assert.equal(second.status, 409);
   assert.equal(second.body.error.code, "NOT_ENOUGH_SEATS");
 });
 
-test("POST booking without seats holds the lowest free seats in row-then-letter order, one per passenger", async () => {
-  const { app } = createContext();
-  const flightId = await seedFlight(app, 8);
-  assert.equal((await book(app, USER_B, flightId, [{ name: "Zed", seat: "1B" }])).status, 201);
+test("POST booking without seats holds the lowest free seats in row-then-letter order, one per passenger", async (t) => {
+  const { client } = await createContext(t);
+  const flightId = await seedFlight(client, 8);
+  assert.equal((await book(client, USER_B, flightId, [{ name: "Zed", seat: "1B" }])).status, 201);
 
-  const created = await book(app, USER_A, flightId, [
+  const created = await book(client, USER_A, flightId, [
     { name: "Alice" },
     { name: "Bob" },
     { name: "Carol" },
@@ -318,18 +318,18 @@ test("POST booking without seats holds the lowest free seats in row-then-letter 
     { name: "Carol", seat: "1D" },
   ]);
   assert.deepEqual(created.body.total, { amount: 4_500_000, currency: "VND" });
-  const statuses = await seatStatuses(app, flightId);
+  const statuses = await seatStatuses(client, flightId);
   assert.deepEqual(
     ["1A", "1B", "1C", "1D", "1E"].map((code) => statuses[code]),
     ["HELD", "HELD", "HELD", "HELD", "AVAILABLE"],
   );
 });
 
-test("POST booking with chosen seats pairs each passenger with the seat they named", async () => {
-  const { app } = createContext();
-  const flightId = await seedFlight(app, 6);
+test("POST booking with chosen seats pairs each passenger with the seat they named", async (t) => {
+  const { client } = await createContext(t);
+  const flightId = await seedFlight(client, 6);
 
-  const created = await book(app, USER_A, flightId, [
+  const created = await book(client, USER_A, flightId, [
     { name: "Alice", seat: "1F" },
     { name: "Bob", seat: "1A" },
   ]);
@@ -341,14 +341,14 @@ test("POST booking with chosen seats pairs each passenger with the seat they nam
   ]);
 });
 
-test("a booking on a two-class flight shows each passenger's class and price and the total, on every read (BR-BOOK-03)", async () => {
-  const { app } = createContext();
-  const aircraftRepository = seedAccess.get(app);
+test("a booking on a two-class flight shows each passenger's class and price and the total, on every read (BR-BOOK-03)", async (t) => {
+  const { client } = await createContext(t);
+  const aircraftRepository = seedAccess.get(client);
   assert.ok(aircraftRepository);
   const twoClass = TEST_AIRCRAFT.find(({ id }) => id === FIXTURE_TWO_CLASS_AIRCRAFT_ID);
   assert.ok(twoClass);
   await aircraftRepository.create(twoClass);
-  const flight = await request(app)
+  const flight = await client
     .post("/api/flights")
     .set("Authorization", `Bearer ${ADMIN}`)
     .send({
@@ -361,11 +361,11 @@ test("a booking on a two-class flight shows each passenger's class and price and
       fares: { ECONOMY: 1_500_000, BUSINESS: 4_200_000 },
     });
   assert.equal(flight.status, 201);
-  await request(app)
+  await client
     .post(`/api/flights/${flight.body.id}/open`)
     .set("Authorization", `Bearer ${ADMIN}`);
 
-  const created = await book(app, USER_A, flight.body.id, [
+  const created = await book(client, USER_A, flight.body.id, [
     { name: "Alice", seat: "1A" },
     { name: "Bob", seat: "3A" },
   ]);
@@ -384,22 +384,22 @@ test("a booking on a two-class flight shows each passenger's class and price and
   });
   assert.deepEqual(priced(created.body), expected);
 
-  const byId = await request(app).get(`/api/bookings/${created.body.id}`).set(as(USER_A));
-  const byReference = await request(app)
+  const byId = await client.get(`/api/bookings/${created.body.id}`).set(as(USER_A));
+  const byReference = await client
     .get(`/api/bookings/by-reference/${created.body.reference}`)
     .set(as(USER_A));
-  const list = await request(app).get("/api/bookings").set(as(USER_A));
+  const list = await client.get("/api/bookings").set(as(USER_A));
   assert.deepEqual(priced(byId.body), expected);
   assert.deepEqual(priced(byReference.body), expected);
   assert.deepEqual(priced(list.body.items[0]), expected);
 });
 
-test("POST booking with one chosen seat already held is 409 SEATS_UNAVAILABLE naming only that seat, and holds nothing", async () => {
-  const { app } = createContext();
-  const flightId = await seedFlight(app, 6);
-  assert.equal((await book(app, USER_B, flightId, [{ name: "Zed", seat: "1B" }])).status, 201);
+test("POST booking with one chosen seat already held is 409 SEATS_UNAVAILABLE naming only that seat, and holds nothing", async (t) => {
+  const { client } = await createContext(t);
+  const flightId = await seedFlight(client, 6);
+  assert.equal((await book(client, USER_B, flightId, [{ name: "Zed", seat: "1B" }])).status, 201);
 
-  const response = await book(app, USER_A, flightId, [
+  const response = await book(client, USER_A, flightId, [
     { name: "Alice", seat: "1A" },
     { name: "Bob", seat: "1B" },
   ]);
@@ -412,14 +412,14 @@ test("POST booking with one chosen seat already held is 409 SEATS_UNAVAILABLE na
   // Nothing about who holds it.
   assert.ok(!JSON.stringify(response.body).includes(ACCOUNT_B));
   // All or nothing (BR-SEAT-02): 1A was not held on the way.
-  assert.equal((await seatStatuses(app, flightId))["1A"], "AVAILABLE");
+  assert.equal((await seatStatuses(client, flightId))["1A"], "AVAILABLE");
 });
 
-test("POST booking for more passengers than free seats is 409 NOT_ENOUGH_SEATS and holds nothing", async () => {
-  const { app } = createContext();
-  const flightId = await seedFlight(app, 2);
+test("POST booking for more passengers than free seats is 409 NOT_ENOUGH_SEATS and holds nothing", async (t) => {
+  const { client } = await createContext(t);
+  const flightId = await seedFlight(client, 2);
 
-  const response = await book(app, USER_A, flightId, [
+  const response = await book(client, USER_A, flightId, [
     { name: "Alice" },
     { name: "Bob" },
     { name: "Carol" },
@@ -427,14 +427,14 @@ test("POST booking for more passengers than free seats is 409 NOT_ENOUGH_SEATS a
 
   assert.equal(response.status, 409);
   assert.equal(response.body.error.code, "NOT_ENOUGH_SEATS");
-  assert.deepEqual(await seatStatuses(app, flightId), { "1A": "AVAILABLE", "1B": "AVAILABLE" });
+  assert.deepEqual(await seatStatuses(client, flightId), { "1A": "AVAILABLE", "1B": "AVAILABLE" });
 });
 
-test("POST booking naming a seat the flight does not have is 422 UNKNOWN_SEAT", async () => {
-  const { app } = createContext();
-  const flightId = await seedFlight(app, 6);
+test("POST booking naming a seat the flight does not have is 422 UNKNOWN_SEAT", async (t) => {
+  const { client } = await createContext(t);
+  const flightId = await seedFlight(client, 6);
 
-  const response = await book(app, USER_A, flightId, [
+  const response = await book(client, USER_A, flightId, [
     { name: "Alice", seat: "1A" },
     { name: "Bob", seat: "30K" },
   ]);
@@ -443,14 +443,14 @@ test("POST booking naming a seat the flight does not have is 422 UNKNOWN_SEAT", 
   assert.deepEqual(response.body.error.details, [
     { field: "seat", code: "UNKNOWN_SEAT", message: "30K" },
   ]);
-  assert.equal((await seatStatuses(app, flightId))["1A"], "AVAILABLE");
+  assert.equal((await seatStatuses(client, flightId))["1A"], "AVAILABLE");
 });
 
-test("POST booking rejects body shapes the rules forbid with 422 and the rule's code", async () => {
-  const { app } = createContext();
-  const flightId = await seedFlight(app, 6);
+test("POST booking rejects body shapes the rules forbid with 422 and the rule's code", async (t) => {
+  const { client } = await createContext(t);
+  const flightId = await seedFlight(client, 6);
   const send = (body: unknown) =>
-    request(app).post(`/api/flights/${flightId}/bookings`).set(as(USER_A)).send(body as object);
+    client.post(`/api/flights/${flightId}/bookings`).set(as(USER_A)).send(body as object);
 
   const cases: Array<{ body: unknown; codes: string[] }> = [
     // BR-BOOK-01: counted before any passenger is read, so the invalid
@@ -495,40 +495,40 @@ test("POST booking rejects body shapes the rules forbid with 422 and the rule's 
   }
 
   // None of them held a seat.
-  const statuses = await seatStatuses(app, flightId);
+  const statuses = await seatStatuses(client, flightId);
   assert.ok(Object.values(statuses).every((status) => status === "AVAILABLE"));
 });
 
-test("POST booking without seats in a class the flight does not have is 422 FARE_CLASS_NOT_ON_AIRCRAFT, and no seat is taken", async () => {
-  const { app } = createContext();
-  const flightId = await seedFlight(app, 6);
+test("POST booking without seats in a class the flight does not have is 422 FARE_CLASS_NOT_ON_AIRCRAFT, and no seat is taken", async (t) => {
+  const { client } = await createContext(t);
+  const flightId = await seedFlight(client, 6);
 
-  const response = await book(app, USER_A, flightId, [{ name: "Alice" }], "BUSINESS");
+  const response = await book(client, USER_A, flightId, [{ name: "Alice" }], "BUSINESS");
 
   assert.equal(response.status, 422);
   assert.equal(response.body.error.code, "FARE_CLASS_NOT_ON_AIRCRAFT");
   assert.deepEqual(response.body.error.details.map((issue: { field: string }) => issue.field), ["fareClass"]);
-  assert.ok(Object.values(await seatStatuses(app, flightId)).every((status) => status === "AVAILABLE"));
+  assert.ok(Object.values(await seatStatuses(client, flightId)).every((status) => status === "AVAILABLE"));
 });
 
-test("POST booking on a flight not yet opened for sale is 409 SALES_CLOSED, and no seat is taken", async () => {
-  const { app } = createContext();
-  const flightId = await seedFlight(app, 2, { open: false });
+test("POST booking on a flight not yet opened for sale is 409 SALES_CLOSED, and no seat is taken", async (t) => {
+  const { client } = await createContext(t);
+  const flightId = await seedFlight(client, 2, { open: false });
 
-  const response = await book(app, USER_A, flightId);
+  const response = await book(client, USER_A, flightId);
 
   assert.equal(response.status, 409);
   assert.equal(response.body.error.code, "SALES_CLOSED");
-  const flight = await request(app).get(`/api/flights/${flightId}`);
+  const flight = await client.get(`/api/flights/${flightId}`);
   assert.equal(flight.body.status, "SCHEDULED");
   assert.equal(flight.body.availableSeats, 2);
 });
 
-test("POST booking returns 404 for an unknown or malformed flight id", async () => {
-  const { app } = createContext();
+test("POST booking returns 404 for an unknown or malformed flight id", async (t) => {
+  const { client } = await createContext(t);
 
-  const unknown = await book(app, USER_A, UNKNOWN_BOOKING_ID);
-  const malformed = await book(app, USER_A, "missing-flight");
+  const unknown = await book(client, USER_A, UNKNOWN_BOOKING_ID);
+  const malformed = await book(client, USER_A, "missing-flight");
 
   for (const response of [unknown, malformed]) {
     assert.equal(response.status, 404);
@@ -536,21 +536,21 @@ test("POST booking returns 404 for an unknown or malformed flight id", async () 
   }
 });
 
-test("POST booking returns 422 for invalid passenger name", async () => {
-  const { app } = createContext();
-  const flightId = await seedFlight(app);
+test("POST booking returns 422 for invalid passenger name", async (t) => {
+  const { client } = await createContext(t);
+  const flightId = await seedFlight(client);
 
-  const response = await book(app, USER_A, flightId, [{ name: "  " }]);
+  const response = await book(client, USER_A, flightId, [{ name: "  " }]);
 
   assert.equal(response.status, 422);
   assert.equal(response.body.error.code, "VALIDATION_FAILED");
 });
 
-test("an admin cannot book on someone's behalf: 403 (BR-AUTH-03)", async () => {
-  const { app } = createContext();
-  const flightId = await seedFlight(app);
+test("an admin cannot book on someone's behalf: 403 (BR-AUTH-03)", async (t) => {
+  const { client } = await createContext(t);
+  const flightId = await seedFlight(client);
 
-  const response = await book(app, ADMIN, flightId);
+  const response = await book(client, ADMIN, flightId);
 
   assert.equal(response.status, 403);
   assert.equal(response.body.error.code, "FORBIDDEN");
@@ -560,18 +560,18 @@ test("an admin cannot book on someone's behalf: 403 (BR-AUTH-03)", async () => {
 // Authentication
 // ---------------------------------------------------------------------------
 
-test("every booking endpoint returns 401 without a token", async () => {
-  const { app } = createContext();
-  const flightId = await seedFlight(app);
-  const bookingId = await seedBooking(app, USER_A);
+test("every booking endpoint returns 401 without a token", async (t) => {
+  const { client } = await createContext(t);
+  const flightId = await seedFlight(client);
+  const bookingId = await seedBooking(client, USER_A);
 
   const responses = await Promise.all([
-    request(app).post(`/api/flights/${flightId}/bookings`).send({ fareClass: "ECONOMY", passengers: [{ name: "Alice" }] }),
-    request(app).get("/api/bookings"),
-    request(app).get(`/api/bookings/${bookingId}`),
-    request(app).get("/api/bookings/by-reference/K7Q4PZ"),
-    request(app).delete(`/api/bookings/${bookingId}`),
-    request(app)
+    client.post(`/api/flights/${flightId}/bookings`).send({ fareClass: "ECONOMY", passengers: [{ name: "Alice" }] }),
+    client.get("/api/bookings"),
+    client.get(`/api/bookings/${bookingId}`),
+    client.get("/api/bookings/by-reference/K7Q4PZ"),
+    client.delete(`/api/bookings/${bookingId}`),
+    client
       .post(`/api/bookings/${bookingId}/payments`)
       .set("Idempotency-Key", "key-1")
       .send({ paymentMethodToken: "tok_success", amount: { amount: 1_500_000, currency: "VND" } }),
@@ -587,12 +587,12 @@ test("every booking endpoint returns 401 without a token", async () => {
 // Object-level authorization (BOLA)
 // ---------------------------------------------------------------------------
 
-test("another account's booking answers GET exactly like a missing one: 404 with the same body", async () => {
-  const { app } = createContext();
-  const bookingOfA = await seedBooking(app, USER_A);
+test("another account's booking answers GET exactly like a missing one: 404 with the same body", async (t) => {
+  const { client } = await createContext(t);
+  const bookingOfA = await seedBooking(client, USER_A);
 
-  const otherAccount = await request(app).get(`/api/bookings/${bookingOfA}`).set(as(USER_B));
-  const missing = await request(app).get(`/api/bookings/${UNKNOWN_BOOKING_ID}`).set(as(USER_B));
+  const otherAccount = await client.get(`/api/bookings/${bookingOfA}`).set(as(USER_B));
+  const missing = await client.get(`/api/bookings/${UNKNOWN_BOOKING_ID}`).set(as(USER_B));
 
   assert.equal(otherAccount.status, 404);
   assert.equal(missing.status, 404);
@@ -600,19 +600,19 @@ test("another account's booking answers GET exactly like a missing one: 404 with
   assert.equal(otherAccount.body.error.code, "BOOKING_NOT_FOUND");
 });
 
-test("GET by-reference returns the owner's booking; another account's, a missing and a malformed reference are the same 404", async () => {
-  const { app } = createContext();
-  const flightId = await seedFlight(app);
-  const created = await book(app, USER_A, flightId);
+test("GET by-reference returns the owner's booking; another account's, a missing and a malformed reference are the same 404", async (t) => {
+  const { client } = await createContext(t);
+  const flightId = await seedFlight(client);
+  const created = await book(client, USER_A, flightId);
   const { reference } = created.body as { reference: string };
 
-  const own = await request(app).get(`/api/bookings/by-reference/${reference}`).set(as(USER_A));
-  const admin = await request(app).get(`/api/bookings/by-reference/${reference}`).set(as(ADMIN));
-  const otherAccount = await request(app)
+  const own = await client.get(`/api/bookings/by-reference/${reference}`).set(as(USER_A));
+  const admin = await client.get(`/api/bookings/by-reference/${reference}`).set(as(ADMIN));
+  const otherAccount = await client
     .get(`/api/bookings/by-reference/${reference}`)
     .set(as(USER_B));
-  const missing = await request(app).get("/api/bookings/by-reference/ZZZZZZ").set(as(USER_B));
-  const malformed = await request(app).get("/api/bookings/by-reference/k7q4p0").set(as(USER_A));
+  const missing = await client.get("/api/bookings/by-reference/ZZZZZZ").set(as(USER_B));
+  const malformed = await client.get("/api/bookings/by-reference/k7q4p0").set(as(USER_A));
 
   assert.equal(own.status, 200);
   assert.deepEqual(own.body, created.body);
@@ -624,38 +624,38 @@ test("GET by-reference returns the owner's booking; another account's, a missing
   assert.equal(otherAccount.body.error.code, "BOOKING_NOT_FOUND");
 });
 
-test("another account cannot cancel the booking: 404, and the owner still sees it HELD", async () => {
-  const { app } = createContext();
-  const bookingOfA = await seedBooking(app, USER_A);
+test("another account cannot cancel the booking: 404, and the owner still sees it HELD", async (t) => {
+  const { client } = await createContext(t);
+  const bookingOfA = await seedBooking(client, USER_A);
 
-  const attempt = await request(app).delete(`/api/bookings/${bookingOfA}`).set(as(USER_B));
-  const missing = await request(app).delete(`/api/bookings/${UNKNOWN_BOOKING_ID}`).set(as(USER_B));
+  const attempt = await client.delete(`/api/bookings/${bookingOfA}`).set(as(USER_B));
+  const missing = await client.delete(`/api/bookings/${UNKNOWN_BOOKING_ID}`).set(as(USER_B));
 
   assert.equal(attempt.status, 404);
   assert.deepEqual(attempt.body, missing.body);
 
-  const stillThere = await request(app).get(`/api/bookings/${bookingOfA}`).set(as(USER_A));
+  const stillThere = await client.get(`/api/bookings/${bookingOfA}`).set(as(USER_A));
   assert.equal(stillThere.body.status, "HELD");
 });
 
-test("cancelling another account's already-cancelled booking is still 404, never 409", async () => {
-  const { app } = createContext();
-  const bookingOfA = await seedBooking(app, USER_A);
-  assert.equal((await request(app).delete(`/api/bookings/${bookingOfA}`).set(as(USER_A))).status, 200);
+test("cancelling another account's already-cancelled booking is still 404, never 409", async (t) => {
+  const { client } = await createContext(t);
+  const bookingOfA = await seedBooking(client, USER_A);
+  assert.equal((await client.delete(`/api/bookings/${bookingOfA}`).set(as(USER_A))).status, 200);
 
-  const attempt = await request(app).delete(`/api/bookings/${bookingOfA}`).set(as(USER_B));
+  const attempt = await client.delete(`/api/bookings/${bookingOfA}`).set(as(USER_B));
 
   assert.equal(attempt.status, 404);
   assert.equal(attempt.body.error.code, "BOOKING_NOT_FOUND");
 });
 
-test("GET /api/bookings lists only the caller's bookings; an admin lists everyone's", async () => {
-  const { app } = createContext();
-  const bookingOfA = await seedBooking(app, USER_A);
-  const bookingOfB = await seedBooking(app, USER_B);
+test("GET /api/bookings lists only the caller's bookings; an admin lists everyone's", async (t) => {
+  const { client } = await createContext(t);
+  const bookingOfA = await seedBooking(client, USER_A);
+  const bookingOfB = await seedBooking(client, USER_B);
 
-  const listOfA = await request(app).get("/api/bookings").set(as(USER_A));
-  const listOfAdmin = await request(app).get("/api/bookings").set(as(ADMIN));
+  const listOfA = await client.get("/api/bookings").set(as(USER_A));
+  const listOfAdmin = await client.get("/api/bookings").set(as(ADMIN));
 
   assert.equal(listOfA.status, 200);
   assert.deepEqual(
@@ -669,32 +669,32 @@ test("GET /api/bookings lists only the caller's bookings; an admin lists everyon
   );
 });
 
-test("GET /api/bookings rejects invalid pagination with 422", async () => {
-  const { app } = createContext();
+test("GET /api/bookings rejects invalid pagination with 422", async (t) => {
+  const { client } = await createContext(t);
 
-  const response = await request(app).get("/api/bookings?page=0").set(as(USER_A));
+  const response = await client.get("/api/bookings?page=0").set(as(USER_A));
 
   assert.equal(response.status, 422);
   assert.equal(response.body.error.code, "VALIDATION_FAILED");
 });
 
-test("an admin can read any booking but cannot cancel it: 403", async () => {
-  const { app } = createContext();
-  const bookingOfA = await seedBooking(app, USER_A);
+test("an admin can read any booking but cannot cancel it: 403", async (t) => {
+  const { client } = await createContext(t);
+  const bookingOfA = await seedBooking(client, USER_A);
 
-  const read = await request(app).get(`/api/bookings/${bookingOfA}`).set(as(ADMIN));
-  const cancel = await request(app).delete(`/api/bookings/${bookingOfA}`).set(as(ADMIN));
+  const read = await client.get(`/api/bookings/${bookingOfA}`).set(as(ADMIN));
+  const cancel = await client.delete(`/api/bookings/${bookingOfA}`).set(as(ADMIN));
 
   assert.equal(read.status, 200);
   assert.equal(read.body.ownerAccountId, ACCOUNT_A);
   assert.equal(cancel.status, 403);
 });
 
-test("a malformed booking id is 404 on GET and DELETE, not 500", async () => {
-  const { app } = createContext();
+test("a malformed booking id is 404 on GET and DELETE, not 500", async (t) => {
+  const { client } = await createContext(t);
 
-  const read = await request(app).get("/api/bookings/missing-booking").set(as(USER_A));
-  const cancel = await request(app).delete("/api/bookings/missing-booking").set(as(USER_A));
+  const read = await client.get("/api/bookings/missing-booking").set(as(USER_A));
+  const cancel = await client.delete("/api/bookings/missing-booking").set(as(USER_A));
 
   for (const response of [read, cancel]) {
     assert.equal(response.status, 404);
@@ -706,15 +706,15 @@ test("a malformed booking id is 404 on GET and DELETE, not 500", async () => {
 // Cancelling and audit
 // ---------------------------------------------------------------------------
 
-test("DELETE a HELD booking returns 200 with the cancelled booking and no refund, then 409 on the owner's second cancel, and releases every seat once", async () => {
-  const { app } = createContext();
-  const flightId = await seedFlight(app, 3);
-  const created = await book(app, USER_A, flightId, [{ name: "Alice" }, { name: "Bob" }]);
+test("DELETE a HELD booking returns 200 with the cancelled booking and no refund, then 409 on the owner's second cancel, and releases every seat once", async (t) => {
+  const { client } = await createContext(t);
+  const flightId = await seedFlight(client, 3);
+  const created = await book(client, USER_A, flightId, [{ name: "Alice" }, { name: "Bob" }]);
   assert.equal(created.status, 201);
   const bookingId = created.body.id as string;
 
-  const first = await request(app).delete(`/api/bookings/${bookingId}`).set(as(USER_A));
-  const second = await request(app).delete(`/api/bookings/${bookingId}`).set(as(USER_A));
+  const first = await client.delete(`/api/bookings/${bookingId}`).set(as(USER_A));
+  const second = await client.delete(`/api/bookings/${bookingId}`).set(as(USER_A));
 
   assert.equal(first.status, 200);
   assert.equal(first.body.booking.id, bookingId);
@@ -723,14 +723,14 @@ test("DELETE a HELD booking returns 200 with the cancelled booking and no refund
   assert.equal(second.status, 409);
   assert.equal(second.body.error.code, "BOOKING_ALREADY_CANCELLED");
 
-  const flightAfter = await request(app).get(`/api/flights/${flightId}`);
+  const flightAfter = await client.get(`/api/flights/${flightId}`);
   assert.equal(flightAfter.body.availableSeats, 3);
 });
 
-test("audit records the acting accounts: admin for creating and opening the flight, the owner for create and cancel", async () => {
-  const { app, audit } = createContext();
-  const bookingId = await seedBooking(app, USER_A);
-  await request(app).delete(`/api/bookings/${bookingId}`).set(as(USER_A));
+test("audit records the acting accounts: admin for creating and opening the flight, the owner for create and cancel", async (t) => {
+  const { client, audit } = await createContext(t);
+  const bookingId = await seedBooking(client, USER_A);
+  await client.delete(`/api/bookings/${bookingId}`).set(as(USER_A));
 
   const actorsByAction = Object.fromEntries(
     audit.records.map((record) => [record.action, record.actor]),
@@ -752,68 +752,68 @@ test("audit records the acting accounts: admin for creating and opening the flig
 /** HOLD_DURATION_MS after FIXED_TIME: the deadline of every hold made here. */
 const HOLD_DEADLINE = new Date(FIXED_TIME.getTime() + 15 * 60 * 1000);
 
-test("a lapsed hold reads EXPIRED by id, by reference and in the list before the job runs; its seat still shows HELD", async () => {
-  const { app, clock } = createContext();
-  const flightId = await seedFlight(app);
-  const created = await book(app, USER_A, flightId);
+test("a lapsed hold reads EXPIRED by id, by reference and in the list before the job runs; its seat still shows HELD", async (t) => {
+  const { client, clock } = await createContext(t);
+  const flightId = await seedFlight(client);
+  const created = await book(client, USER_A, flightId);
   assert.equal(created.status, 201);
   assert.equal(created.body.status, "HELD");
 
   clock.now = HOLD_DEADLINE;
 
-  const byId = await request(app).get(`/api/bookings/${created.body.id}`).set(as(USER_A));
-  const byReference = await request(app)
+  const byId = await client.get(`/api/bookings/${created.body.id}`).set(as(USER_A));
+  const byReference = await client
     .get(`/api/bookings/by-reference/${created.body.reference}`)
     .set(as(USER_A));
-  const list = await request(app).get("/api/bookings").set(as(USER_A));
+  const list = await client.get("/api/bookings").set(as(USER_A));
 
   assert.equal(byId.body.status, "EXPIRED");
   assert.equal(byReference.body.status, "EXPIRED");
   assert.deepEqual(list.body.items.map((item: { status: string }) => item.status), ["EXPIRED"]);
   // Inventory is the job's (Decision 12): up to one interval late, accepted.
-  assert.equal((await seatStatuses(app, flightId))["1A"], "HELD");
+  assert.equal((await seatStatuses(client, flightId))["1A"], "HELD");
 });
 
-test("DELETE a lapsed hold is 409 BOOKING_EXPIRED, writes nothing, and leaves the seat for the job", async () => {
-  const { app, audit, clock } = createContext();
-  const flightId = await seedFlight(app);
-  const created = await book(app, USER_A, flightId);
+test("DELETE a lapsed hold is 409 BOOKING_EXPIRED, writes nothing, and leaves the seat for the job", async (t) => {
+  const { client, audit, clock } = await createContext(t);
+  const flightId = await seedFlight(client);
+  const created = await book(client, USER_A, flightId);
   clock.now = HOLD_DEADLINE;
 
-  const response = await request(app).delete(`/api/bookings/${created.body.id}`).set(as(USER_A));
+  const response = await client.delete(`/api/bookings/${created.body.id}`).set(as(USER_A));
 
   assert.equal(response.status, 409);
   assert.deepEqual(response.body, {
     error: { code: "BOOKING_EXPIRED", message: "Booking hold has expired" },
   });
-  assert.equal((await seatStatuses(app, flightId))["1A"], "HELD");
+  assert.equal((await seatStatuses(client, flightId))["1A"], "HELD");
   assert.ok(audit.records.every((record) => record.action !== "BOOKING_CANCELLED"));
 });
 
-test("DELETE a booking the job already expired is the same 409 BOOKING_EXPIRED", async () => {
-  const { app, clock, bookingRepository } = createContext();
-  const flightId = await seedFlight(app);
-  const created = await book(app, USER_A, flightId);
+test("DELETE a booking the job already expired is the same 409 BOOKING_EXPIRED", async (t) => {
+  const { client, clock, bookingRepository } = await createContext(t);
+  const flightId = await seedFlight(client);
+  const created = await book(client, USER_A, flightId);
   clock.now = HOLD_DEADLINE;
   assert.equal((await bookingRepository.expireDueHolds(HOLD_DEADLINE, 50)).length, 1);
 
-  const response = await request(app).delete(`/api/bookings/${created.body.id}`).set(as(USER_A));
+  const response = await client.delete(`/api/bookings/${created.body.id}`).set(as(USER_A));
 
   assert.equal(response.status, 409);
   assert.equal(response.body.error.code, "BOOKING_EXPIRED");
-  assert.equal((await seatStatuses(app, flightId))["1A"], "AVAILABLE");
+  assert.equal((await seatStatuses(client, flightId))["1A"], "AVAILABLE");
 });
 
-test("another account's lapsed hold is 404 on DELETE; the owner 1 ms before the deadline still cancels with 200", async () => {
-  const { app, clock } = createContext();
-  const flightId = await seedFlight(app, 2);
-  const lapsing = await book(app, USER_A, flightId);
-  const valid = await book(app, USER_A, flightId);
+test("another account's lapsed hold is 404 on DELETE; the owner 1 ms before the deadline still cancels with 200", async (t) => {
+  const { client, clock } = await createContext(t);
+  const flightId = await seedFlight(client, 2);
+  const lapsing = await book(client, USER_A, flightId);
+  const valid = await book(client, USER_A, flightId);
 
   clock.now = new Date(HOLD_DEADLINE.getTime() - 1);
-  const owner = await request(app).delete(`/api/bookings/${valid.body.id}`).set(as(USER_A));
+  const owner = await client.delete(`/api/bookings/${valid.body.id}`).set(as(USER_A));
   clock.now = HOLD_DEADLINE;
-  const other = await request(app).delete(`/api/bookings/${lapsing.body.id}`).set(as(USER_B));
+  const other = await client.delete(`/api/bookings/${lapsing.body.id}`).set(as(USER_B));
 
   assert.equal(owner.status, 200);
   assert.equal(other.status, 404);
@@ -831,12 +831,12 @@ const PAYMENT_BODY = {
 };
 
 function pay(
-  app: Express,
+  client: HttpTestClient,
   accessToken: string,
   bookingId: string,
   { key = "key-1", body = PAYMENT_BODY }: { key?: string | null; body?: unknown } = {},
 ) {
-  const call = request(app)
+  const call = client
     .post(`/api/bookings/${bookingId}/payments`)
     .set(as(accessToken));
   return (key === null ? call : call.set("Idempotency-Key", key)).send(body as object);
@@ -846,8 +846,8 @@ function pay(
 // Changing a seat (Day 50, BR-BOOK-07, Decision 16)
 // ---------------------------------------------------------------------------
 
-function changeSeatOf(app: Express, accessToken: string, bookingId: string, position: string, body: unknown) {
-  return request(app)
+function changeSeatOf(client: HttpTestClient, accessToken: string, bookingId: string, position: string, body: unknown) {
+  return client
     .put(`/api/bookings/${bookingId}/passengers/${position}/seat`)
     .set(as(accessToken))
     .send(body as object);
@@ -858,25 +858,25 @@ function changeSeatOf(app: Express, accessToken: string, bookingId: string, posi
  * Economy only: the fake's seats ignore a registered layout, so a fare-class
  * mismatch is covered by the repository contract (both tiers) and e2e.
  */
-async function seedConfirmedBooking(app: Express) {
-  const flightId = await seedFlight(app, 12);
-  const bookingId = (await book(app, USER_A, flightId, [{ name: "Alice", seat: "1A" }])).body.id as string;
-  assert.equal((await pay(app, USER_A, bookingId)).status, 201);
+async function seedConfirmedBooking(client: HttpTestClient) {
+  const flightId = await seedFlight(client, 12);
+  const bookingId = (await book(client, USER_A, flightId, [{ name: "Alice", seat: "1A" }])).body.id as string;
+  assert.equal((await pay(client, USER_A, bookingId)).status, 201);
   return { flightId, bookingId };
 }
 
-test("PUT a passenger's seat answers 200 with the booking on the new seat, the seat map follows and the price stays", async () => {
-  const { app, audit } = createContext();
-  const { flightId, bookingId } = await seedConfirmedBooking(app);
-  const before = await request(app).get(`/api/bookings/${bookingId}`).set(as(USER_A));
+test("PUT a passenger's seat answers 200 with the booking on the new seat, the seat map follows and the price stays", async (t) => {
+  const { client, audit } = await createContext(t);
+  const { flightId, bookingId } = await seedConfirmedBooking(client);
+  const before = await client.get(`/api/bookings/${bookingId}`).set(as(USER_A));
 
-  const changed = await changeSeatOf(app, USER_A, bookingId, "1", { seat: "2C" });
+  const changed = await changeSeatOf(client, USER_A, bookingId, "1", { seat: "2C" });
 
   assert.equal(changed.status, 200);
   assert.equal(changed.body.status, "CONFIRMED");
   assert.deepEqual(changed.body.passengers, [{ ...before.body.passengers[0], seat: "2C" }]);
   assert.deepEqual(changed.body.total, before.body.total);
-  const seats = await seatStatuses(app, flightId);
+  const seats = await seatStatuses(client, flightId);
   assert.equal(seats["1A"], "AVAILABLE");
   assert.equal(seats["2C"], "BOOKED");
   assert.deepEqual(
@@ -885,28 +885,28 @@ test("PUT a passenger's seat answers 200 with the booking on the new seat, the s
   );
 });
 
-test("the same PUT again answers the same 200 and records nothing new: setting a seat is naturally idempotent", async () => {
-  const { app, audit } = createContext();
-  const { bookingId } = await seedConfirmedBooking(app);
-  const first = await changeSeatOf(app, USER_A, bookingId, "1", { seat: "2C" });
+test("the same PUT again answers the same 200 and records nothing new: setting a seat is naturally idempotent", async (t) => {
+  const { client, audit } = await createContext(t);
+  const { bookingId } = await seedConfirmedBooking(client);
+  const first = await changeSeatOf(client, USER_A, bookingId, "1", { seat: "2C" });
   const records = audit.records.length;
 
-  const repeat = await changeSeatOf(app, USER_A, bookingId, "1", { seat: "2C" });
+  const repeat = await changeSeatOf(client, USER_A, bookingId, "1", { seat: "2C" });
 
   assert.equal(repeat.status, 200);
   assert.deepEqual(repeat.body, first.body);
   assert.equal(audit.records.length, records);
 });
 
-test("PUT a seat maps each refusal: 409 SEAT_UNAVAILABLE, 422 UNKNOWN_SEAT, 409 BOOKING_NOT_CHANGEABLE", async () => {
-  const { app } = createContext();
-  const { flightId, bookingId } = await seedConfirmedBooking(app);
-  assert.equal((await book(app, USER_B, flightId, [{ name: "Bob", seat: "2B" }])).status, 201);
-  const held = (await book(app, USER_A, flightId, [{ name: "Carol", seat: "2D" }])).body.id as string;
+test("PUT a seat maps each refusal: 409 SEAT_UNAVAILABLE, 422 UNKNOWN_SEAT, 409 BOOKING_NOT_CHANGEABLE", async (t) => {
+  const { client } = await createContext(t);
+  const { flightId, bookingId } = await seedConfirmedBooking(client);
+  assert.equal((await book(client, USER_B, flightId, [{ name: "Bob", seat: "2B" }])).status, 201);
+  const held = (await book(client, USER_A, flightId, [{ name: "Carol", seat: "2D" }])).body.id as string;
 
-  const taken = await changeSeatOf(app, USER_A, bookingId, "1", { seat: "2B" });
-  const unknown = await changeSeatOf(app, USER_A, bookingId, "1", { seat: "40A" });
-  const notConfirmed = await changeSeatOf(app, USER_A, held, "1", { seat: "2E" });
+  const taken = await changeSeatOf(client, USER_A, bookingId, "1", { seat: "2B" });
+  const unknown = await changeSeatOf(client, USER_A, bookingId, "1", { seat: "40A" });
+  const notConfirmed = await changeSeatOf(client, USER_A, held, "1", { seat: "2E" });
 
   assert.deepEqual([taken.status, taken.body.error.code], [409, "SEAT_UNAVAILABLE"]);
   assert.deepEqual([unknown.status, unknown.body.error.details], [
@@ -914,17 +914,17 @@ test("PUT a seat maps each refusal: 409 SEAT_UNAVAILABLE, 422 UNKNOWN_SEAT, 409 
     [{ field: "seat", code: "UNKNOWN_SEAT", message: "40A" }],
   ]);
   assert.deepEqual([notConfirmed.status, notConfirmed.body.error.code], [409, "BOOKING_NOT_CHANGEABLE"]);
-  assert.equal((await seatStatuses(app, flightId))["1A"], "BOOKED");
+  assert.equal((await seatStatuses(client, flightId))["1A"], "BOOKED");
 });
 
-test("PUT a seat: another account's booking and a passenger position that does not exist are 404; a bad body is 422", async () => {
-  const { app } = createContext();
-  const { bookingId } = await seedConfirmedBooking(app);
+test("PUT a seat: another account's booking and a passenger position that does not exist are 404; a bad body is 422", async (t) => {
+  const { client } = await createContext(t);
+  const { bookingId } = await seedConfirmedBooking(client);
 
-  const other = await changeSeatOf(app, USER_B, bookingId, "1", { seat: "2C" });
-  const missingPassenger = await changeSeatOf(app, USER_A, bookingId, "2", { seat: "2C" });
-  const badPosition = await changeSeatOf(app, USER_A, bookingId, "0", { seat: "2C" });
-  const badBody = await changeSeatOf(app, USER_A, bookingId, "1", { seat: "front" });
+  const other = await changeSeatOf(client, USER_B, bookingId, "1", { seat: "2C" });
+  const missingPassenger = await changeSeatOf(client, USER_A, bookingId, "2", { seat: "2C" });
+  const badPosition = await changeSeatOf(client, USER_A, bookingId, "0", { seat: "2C" });
+  const badBody = await changeSeatOf(client, USER_A, bookingId, "1", { seat: "front" });
 
   assert.deepEqual([other.status, other.body.error.code], [404, "BOOKING_NOT_FOUND"]);
   assert.deepEqual([missingPassenger.status, missingPassenger.body.error.code], [404, "PASSENGER_NOT_FOUND"]);
@@ -935,14 +935,14 @@ test("PUT a seat: another account's booking and a passenger position that does n
 // seedFlight departs 2026-12-10T01:00Z: BR-BOOK-06's window closes 24 h before.
 const CANCELLATION_WINDOW_CLOSES = new Date("2026-12-09T01:00:00.000Z");
 
-test("DELETE a paid CONFIRMED booking answers 200 with the cancelled booking and the refund REFUND_PENDING, the seat free (Day 50)", async () => {
-  const { app } = createContext();
-  const flightId = await seedFlight(app, 2);
-  const bookingId = (await book(app, USER_A, flightId)).body.id as string;
-  const paid = await pay(app, USER_A, bookingId);
+test("DELETE a paid CONFIRMED booking answers 200 with the cancelled booking and the refund REFUND_PENDING, the seat free (Day 50)", async (t) => {
+  const { client } = await createContext(t);
+  const flightId = await seedFlight(client, 2);
+  const bookingId = (await book(client, USER_A, flightId)).body.id as string;
+  const paid = await pay(client, USER_A, bookingId);
   assert.equal(paid.status, 201);
 
-  const cancelled = await request(app).delete(`/api/bookings/${bookingId}`).set(as(USER_A));
+  const cancelled = await client.delete(`/api/bookings/${bookingId}`).set(as(USER_A));
 
   assert.equal(cancelled.status, 200);
   assert.equal(cancelled.body.booking.status, "CANCELLED");
@@ -951,21 +951,21 @@ test("DELETE a paid CONFIRMED booking answers 200 with the cancelled booking and
     amount: { amount: 1_500_000, currency: "VND" },
     status: "REFUND_PENDING",
   });
-  assert.deepEqual(await seatStatuses(app, flightId), { "1A": "AVAILABLE", "1B": "AVAILABLE" });
+  assert.deepEqual(await seatStatuses(client, flightId), { "1A": "AVAILABLE", "1B": "AVAILABLE" });
 });
 
-test("DELETE a CONFIRMED booking at exactly departure − 24 h answers 409 CANCELLATION_WINDOW_CLOSED with the deadline; 1 ms earlier it cancels", async () => {
-  const { app, clock } = createContext();
-  const flightId = await seedFlight(app, 2);
-  const late = (await book(app, USER_A, flightId)).body.id as string;
-  const early = (await book(app, USER_A, flightId)).body.id as string;
-  assert.equal((await pay(app, USER_A, late, { key: "late" })).status, 201);
-  assert.equal((await pay(app, USER_A, early, { key: "early" })).status, 201);
+test("DELETE a CONFIRMED booking at exactly departure − 24 h answers 409 CANCELLATION_WINDOW_CLOSED with the deadline; 1 ms earlier it cancels", async (t) => {
+  const { client, clock } = await createContext(t);
+  const flightId = await seedFlight(client, 2);
+  const late = (await book(client, USER_A, flightId)).body.id as string;
+  const early = (await book(client, USER_A, flightId)).body.id as string;
+  assert.equal((await pay(client, USER_A, late, { key: "late" })).status, 201);
+  assert.equal((await pay(client, USER_A, early, { key: "early" })).status, 201);
 
   clock.now = CANCELLATION_WINDOW_CLOSES;
-  const refused = await request(app).delete(`/api/bookings/${late}`).set(as(USER_A));
+  const refused = await client.delete(`/api/bookings/${late}`).set(as(USER_A));
   clock.now = new Date(CANCELLATION_WINDOW_CLOSES.getTime() - 1);
-  const accepted = await request(app).delete(`/api/bookings/${early}`).set(as(USER_A));
+  const accepted = await client.delete(`/api/bookings/${early}`).set(as(USER_A));
 
   assert.equal(refused.status, 409);
   assert.deepEqual(refused.body.error, {
@@ -980,16 +980,16 @@ test("DELETE a CONFIRMED booking at exactly departure − 24 h answers 409 CANCE
     ],
   });
   assert.equal(accepted.status, 200);
-  assert.deepEqual(await seatStatuses(app, flightId), { "1A": "BOOKED", "1B": "AVAILABLE" });
+  assert.deepEqual(await seatStatuses(client, flightId), { "1A": "BOOKED", "1B": "AVAILABLE" });
 });
 
-test("POST payment answers 201 with the payment and the CONFIRMED booking, whose seat is now BOOKED", async () => {
-  const { app } = createContext();
-  const flightId = await seedFlight(app, 2);
-  const booked = await book(app, USER_A, flightId);
+test("POST payment answers 201 with the payment and the CONFIRMED booking, whose seat is now BOOKED", async (t) => {
+  const { client } = await createContext(t);
+  const flightId = await seedFlight(client, 2);
+  const booked = await book(client, USER_A, flightId);
   const bookingId = booked.body.id as string;
 
-  const paid = await pay(app, USER_A, bookingId);
+  const paid = await pay(client, USER_A, bookingId);
 
   assert.equal(paid.status, 201);
   assert.equal(paid.headers["idempotent-replayed"], undefined);
@@ -1000,32 +1000,32 @@ test("POST payment answers 201 with the payment and the CONFIRMED booking, whose
   assert.match(paid.body.payment.providerReference, /^fake_ch_/);
   assert.deepEqual(paid.body.booking, { ...booked.body, status: "CONFIRMED" });
 
-  const fetched = await request(app).get(`/api/bookings/${bookingId}`).set(as(USER_A));
+  const fetched = await client.get(`/api/bookings/${bookingId}`).set(as(USER_A));
   assert.equal(fetched.body.status, "CONFIRMED");
-  assert.deepEqual(await seatStatuses(app, flightId), { "1A": "BOOKED", "1B": "AVAILABLE" });
+  assert.deepEqual(await seatStatuses(client, flightId), { "1A": "BOOKED", "1B": "AVAILABLE" });
 });
 
-test("POST payment on a booking whose flight the admin cancelled is 409 BOOKING_NOT_PAYABLE before any charge (Day 53)", async () => {
-  const { app, gateway } = createContext();
-  const flightId = await seedFlight(app, 2);
-  const bookingId = (await book(app, USER_A, flightId)).body.id as string;
-  const cancelled = await request(app).post(`/api/flights/${flightId}/cancel`).set(as(ADMIN));
+test("POST payment on a booking whose flight the admin cancelled is 409 BOOKING_NOT_PAYABLE before any charge (Day 53)", async (t) => {
+  const { client, gateway } = await createContext(t);
+  const flightId = await seedFlight(client, 2);
+  const bookingId = (await book(client, USER_A, flightId)).body.id as string;
+  const cancelled = await client.post(`/api/flights/${flightId}/cancel`).set(as(ADMIN));
   assert.equal(cancelled.status, 200);
 
-  const paid = await pay(app, USER_A, bookingId);
+  const paid = await pay(client, USER_A, bookingId);
 
   assert.equal(paid.status, 409);
   assert.equal(paid.body.error.code, "BOOKING_NOT_PAYABLE");
   assert.equal(gateway.charges.length, 0);
 });
 
-test("a repeat with the same key and body gets the identical status and body, marked Idempotent-Replayed, charged once", async () => {
-  const { app, gateway } = createContext();
-  const bookingId = await seedBooking(app, USER_A);
-  const first = await pay(app, USER_A, bookingId);
+test("a repeat with the same key and body gets the identical status and body, marked Idempotent-Replayed, charged once", async (t) => {
+  const { client, gateway } = await createContext(t);
+  const bookingId = await seedBooking(client, USER_A);
+  const first = await pay(client, USER_A, bookingId);
 
   // Same body, keys in another order: the same request (canonical fingerprint).
-  const repeat = await pay(app, USER_A, bookingId, {
+  const repeat = await pay(client, USER_A, bookingId, {
     body: { amount: { currency: "VND", amount: 1_500_000 }, paymentMethodToken: "tok_success" },
   });
 
@@ -1035,12 +1035,12 @@ test("a repeat with the same key and body gets the identical status and body, ma
   assert.equal(gateway.charges.length, 1);
 });
 
-test("the same key with a different body is 422 IDEMPOTENCY_KEY_REUSED and charges nothing (BR-PAY-02)", async () => {
-  const { app, gateway } = createContext();
-  const bookingId = await seedBooking(app, USER_A);
-  await pay(app, USER_A, bookingId);
+test("the same key with a different body is 422 IDEMPOTENCY_KEY_REUSED and charges nothing (BR-PAY-02)", async (t) => {
+  const { client, gateway } = await createContext(t);
+  const bookingId = await seedBooking(client, USER_A);
+  await pay(client, USER_A, bookingId);
 
-  const reused = await pay(app, USER_A, bookingId, {
+  const reused = await pay(client, USER_A, bookingId, {
     body: { ...PAYMENT_BODY, paymentMethodToken: "tok_decline" },
   });
 
@@ -1049,13 +1049,13 @@ test("the same key with a different body is 422 IDEMPOTENCY_KEY_REUSED and charg
   assert.equal(gateway.charges.length, 1);
 });
 
-test("a missing key is 422 IDEMPOTENCY_KEY_REQUIRED; a malformed key or body is 422 VALIDATION_FAILED; none of them takes the key", async () => {
-  const { app, gateway } = createContext();
-  const bookingId = await seedBooking(app, USER_A);
+test("a missing key is 422 IDEMPOTENCY_KEY_REQUIRED; a malformed key or body is 422 VALIDATION_FAILED; none of them takes the key", async (t) => {
+  const { client, gateway } = await createContext(t);
+  const bookingId = await seedBooking(client, USER_A);
 
-  const missing = await pay(app, USER_A, bookingId, { key: null });
-  const badKey = await pay(app, USER_A, bookingId, { key: "has space" });
-  const badBody = await pay(app, USER_A, bookingId, {
+  const missing = await pay(client, USER_A, bookingId, { key: null });
+  const badKey = await pay(client, USER_A, bookingId, { key: "has space" });
+  const badBody = await pay(client, USER_A, bookingId, {
     body: { paymentMethodToken: "", amount: { amount: 1.5, currency: "USD" } },
   });
 
@@ -1076,14 +1076,14 @@ test("a missing key is 422 IDEMPOTENCY_KEY_REQUIRED; a malformed key or body is 
   assert.equal(gateway.charges.length, 0);
 
   // key-1 was never claimed by the malformed body, so it is free.
-  assert.equal((await pay(app, USER_A, bookingId)).status, 201);
+  assert.equal((await pay(client, USER_A, bookingId)).status, 201);
 });
 
-test("an amount other than the booking total is 422 PAYMENT_AMOUNT_MISMATCH naming the total; the key stays usable", async () => {
-  const { app, gateway } = createContext();
-  const bookingId = await seedBooking(app, USER_A);
+test("an amount other than the booking total is 422 PAYMENT_AMOUNT_MISMATCH naming the total; the key stays usable", async (t) => {
+  const { client, gateway } = await createContext(t);
+  const bookingId = await seedBooking(client, USER_A);
 
-  const mismatch = await pay(app, USER_A, bookingId, {
+  const mismatch = await pay(client, USER_A, bookingId, {
     body: { ...PAYMENT_BODY, amount: { amount: 1_000_000, currency: "VND" } },
   });
 
@@ -1095,15 +1095,15 @@ test("an amount other than the booking total is 422 PAYMENT_AMOUNT_MISMATCH nami
     },
   });
   assert.equal(gateway.charges.length, 0);
-  assert.equal((await pay(app, USER_A, bookingId)).status, 201);
+  assert.equal((await pay(client, USER_A, bookingId)).status, 201);
 });
 
-test("a declined card is 402 PAYMENT_DECLINED and the booking stays HELD; a new key can pay", async () => {
-  const { app, gateway } = createContext();
-  const bookingId = await seedBooking(app, USER_A);
+test("a declined card is 402 PAYMENT_DECLINED and the booking stays HELD; a new key can pay", async (t) => {
+  const { client, gateway } = await createContext(t);
+  const bookingId = await seedBooking(client, USER_A);
   gateway.willCharge({ outcome: "declined", reason: "card_declined" });
 
-  const declined = await pay(app, USER_A, bookingId, {
+  const declined = await pay(client, USER_A, bookingId, {
     body: { ...PAYMENT_BODY, paymentMethodToken: "tok_decline" },
   });
 
@@ -1111,17 +1111,17 @@ test("a declined card is 402 PAYMENT_DECLINED and the booking stays HELD; a new 
   assert.deepEqual(declined.body, {
     error: { code: "PAYMENT_DECLINED", message: "Payment was declined: card_declined" },
   });
-  const fetched = await request(app).get(`/api/bookings/${bookingId}`).set(as(USER_A));
+  const fetched = await client.get(`/api/bookings/${bookingId}`).set(as(USER_A));
   assert.equal(fetched.body.status, "HELD");
-  assert.equal((await pay(app, USER_A, bookingId, { key: "key-2" })).status, 201);
+  assert.equal((await pay(client, USER_A, bookingId, { key: "key-2" })).status, 201);
 });
 
-test("an unknown gateway outcome is 202 with the PROCESSING payment and no token; it is not stored, so the same key is 409 IDEMPOTENCY_KEY_IN_PROGRESS (BR-PAY-08)", async () => {
-  const { app, gateway } = createContext();
-  const bookingId = await seedBooking(app, USER_A);
+test("an unknown gateway outcome is 202 with the PROCESSING payment and no token; it is not stored, so the same key is 409 IDEMPOTENCY_KEY_IN_PROGRESS (BR-PAY-08)", async (t) => {
+  const { client, gateway } = await createContext(t);
+  const bookingId = await seedBooking(client, USER_A);
   gateway.willCharge({ outcome: "lost-response" });
 
-  const accepted = await pay(app, USER_A, bookingId);
+  const accepted = await pay(client, USER_A, bookingId);
 
   assert.equal(accepted.status, 202);
   assert.equal(accepted.headers["idempotent-replayed"], undefined);
@@ -1137,23 +1137,23 @@ test("an unknown gateway outcome is 202 with the PROCESSING payment and no token
   assert.equal(accepted.body.payment.status, "PROCESSING");
   assert.equal(accepted.body.payment.providerReference, null);
 
-  const again = await pay(app, USER_A, bookingId);
+  const again = await pay(client, USER_A, bookingId);
   assert.equal(again.status, 409);
   assert.equal(again.body.error.code, "IDEMPOTENCY_KEY_IN_PROGRESS");
-  const fetched = await request(app).get(`/api/bookings/${bookingId}`).set(as(USER_A));
+  const fetched = await client.get(`/api/bookings/${bookingId}`).set(as(USER_A));
   assert.equal(fetched.body.status, "HELD");
   assert.equal(gateway.charges.length, 1);
 });
 
-test("a CONFIRMED booking, or a hold with 60 s or less left, is 409 BOOKING_NOT_PAYABLE without a charge", async () => {
-  const { app, gateway, clock } = createContext();
-  const confirmed = await seedBooking(app, USER_A);
-  await pay(app, USER_A, confirmed);
-  const nearlyLapsed = await seedBooking(app, USER_A);
+test("a CONFIRMED booking, or a hold with 60 s or less left, is 409 BOOKING_NOT_PAYABLE without a charge", async (t) => {
+  const { client, gateway, clock } = await createContext(t);
+  const confirmed = await seedBooking(client, USER_A);
+  assert.equal((await pay(client, USER_A, confirmed)).status, 201);
+  const nearlyLapsed = await seedBooking(client, USER_A);
 
-  const again = await pay(app, USER_A, confirmed, { key: "key-2" });
+  const again = await pay(client, USER_A, confirmed, { key: "key-2" });
   clock.now = new Date(FIXED_TIME.getTime() + 14 * 60_000);
-  const late = await pay(app, USER_A, nearlyLapsed, { key: "key-3" });
+  const late = await pay(client, USER_A, nearlyLapsed, { key: "key-3" });
 
   for (const response of [again, late]) {
     assert.equal(response.status, 409);
@@ -1162,12 +1162,12 @@ test("a CONFIRMED booking, or a hold with 60 s or less left, is 409 BOOKING_NOT_
   assert.equal(gateway.charges.length, 1);
 });
 
-test("another account's booking is 404 BOOKING_NOT_FOUND and an admin is 403; neither charges", async () => {
-  const { app, gateway } = createContext();
-  const bookingOfA = await seedBooking(app, USER_A);
+test("another account's booking is 404 BOOKING_NOT_FOUND and an admin is 403; neither charges", async (t) => {
+  const { client, gateway } = await createContext(t);
+  const bookingOfA = await seedBooking(client, USER_A);
 
-  const byB = await pay(app, USER_B, bookingOfA);
-  const byAdmin = await pay(app, ADMIN, bookingOfA);
+  const byB = await pay(client, USER_B, bookingOfA);
+  const byAdmin = await pay(client, ADMIN, bookingOfA);
 
   assert.equal(byB.status, 404);
   assert.deepEqual(byB.body, {
@@ -1176,6 +1176,6 @@ test("another account's booking is 404 BOOKING_NOT_FOUND and an admin is 403; ne
   assert.equal(byAdmin.status, 403);
   assert.equal(byAdmin.body.error.code, "FORBIDDEN");
   assert.equal(gateway.charges.length, 0);
-  const fetched = await request(app).get(`/api/bookings/${bookingOfA}`).set(as(USER_A));
+  const fetched = await client.get(`/api/bookings/${bookingOfA}`).set(as(USER_A));
   assert.equal(fetched.body.status, "HELD");
 });

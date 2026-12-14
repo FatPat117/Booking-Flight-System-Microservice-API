@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
-import request from "supertest";
 
 import { createApp } from "../src/app.js";
 import { createVerifyJwtMiddleware } from "../src/auth/verify-jwt.js";
@@ -33,6 +32,7 @@ import {
   createUnusedAdminReports,
   createUnusedReferenceData,
 } from "./fakes/in-memory.js";
+import { createHttpClient } from "./fixtures/http-client.js";
 import { TEST_AIRPORTS } from "./fixtures/flights.js";
 
 const TEST_JWT_SECRET = "test-jwt-secret-at-least-32-chars!!";
@@ -252,7 +252,7 @@ function createMemoryLogger(): Logger {
   };
 }
 
-test("GET /api/whoami returns user from a valid JWT", async () => {
+test("GET /api/whoami returns user from a valid JWT", async (t) => {
   const flights = createInMemoryFlightStore();
   const flightRepository = createInMemoryFlightRepository(flights);
   const bookingRepository = createInMemoryBookingRepository({ flights });
@@ -311,7 +311,8 @@ test("GET /api/whoami returns user from a valid JWT", async () => {
     { expiresIn: "1h" },
   );
 
-  const response = await request(app)
+  const client = await createHttpClient(t, app);
+  const response = await client
     .get("/api/whoami")
     .set("Authorization", `Bearer ${token}`);
 
@@ -323,7 +324,7 @@ test("GET /api/whoami returns user from a valid JWT", async () => {
   });
 });
 
-test("GET /api/whoami returns 401 without a token", async () => {
+test("GET /api/whoami returns 401 without a token", async (t) => {
   const flights = createInMemoryFlightStore();
   const flightRepository = createInMemoryFlightRepository(flights);
 
@@ -364,7 +365,8 @@ test("GET /api/whoami returns 401 without a token", async () => {
     jwtSecret: TEST_JWT_SECRET,
   });
 
-  const response = await request(app).get("/api/whoami");
+  const client = await createHttpClient(t, app);
+  const response = await client.get("/api/whoami");
 
   assert.equal(response.status, 401);
   assert.equal(response.body.error.code, "MISSING_TOKEN");

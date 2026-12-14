@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import request from "supertest";
+import test, { type TestContext } from "node:test";
 
 import { createApp } from "../src/app.js";
 import type { AuditRecorder } from "../src/audit/audit-recorder.js";
@@ -28,6 +27,7 @@ import {
   createUnusedAdminReports,
   createUnusedReferenceData,
 } from "./fakes/in-memory.js";
+import { createHttpClient } from "./fixtures/http-client.js";
 import { TEST_AIRPORTS } from "./fixtures/flights.js";
 
 
@@ -70,7 +70,7 @@ function createTestCreateBooking(
   });
 }
 
-function createTestContext() {
+async function createTestContext(t: TestContext) {
   const flights = createInMemoryFlightStore();
 
   const flightRepository = createInMemoryFlightRepository(flights);
@@ -120,14 +120,14 @@ function createTestContext() {
   });
 
   return {
-    app,
+    client: await createHttpClient(t, app),
   };
 }
 
-test("GET /live returns liveness status", async () => {
-  const { app } = createTestContext();
+test("GET /live returns liveness status", async (t) => {
+  const { client } = await createTestContext(t);
 
-  const response = await request(app).get("/live");
+  const response = await client.get("/live");
 
   assert.equal(response.status, 200);
   assert.deepEqual(response.body, {
@@ -136,10 +136,10 @@ test("GET /live returns liveness status", async () => {
   assert.equal(typeof response.headers["x-request-id"], "string");
 });
 
-test("GET /health remains a liveness alias", async () => {
-  const { app } = createTestContext();
+test("GET /health remains a liveness alias", async (t) => {
+  const { client } = await createTestContext(t);
 
-  const response = await request(app).get("/health");
+  const response = await client.get("/health");
 
   assert.equal(response.status, 200);
   assert.deepEqual(response.body, {
@@ -147,10 +147,10 @@ test("GET /health remains a liveness alias", async () => {
   });
 });
 
-test("GET /ready returns ok when database is available", async () => {
-  const { app } = createTestContext();
+test("GET /ready returns ok when database is available", async (t) => {
+  const { client } = await createTestContext(t);
 
-  const response = await request(app).get("/ready");
+  const response = await client.get("/ready");
 
   assert.equal(response.status, 200);
   assert.deepEqual(response.body, {
@@ -163,7 +163,7 @@ test("GET /ready returns ok when database is available", async () => {
   });
 });
 
-test("GET /ready returns 503 when database is unavailable", async () => {
+test("GET /ready returns 503 when database is unavailable", async (t) => {
   const flights = createInMemoryFlightStore();
 
   const flightRepository = createInMemoryFlightRepository(flights);
@@ -223,7 +223,8 @@ test("GET /ready returns 503 when database is unavailable", async () => {
     jwtSecret: "test-jwt-secret-at-least-32-chars!!",
   });
 
-  const response = await request(app).get("/ready");
+  const client = await createHttpClient(t, app);
+  const response = await client.get("/ready");
 
   assert.equal(response.status, 503);
   assert.deepEqual(response.body, {

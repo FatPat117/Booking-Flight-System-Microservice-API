@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import request from "supertest";
+import test, { type TestContext } from "node:test";
 
 import { createApp } from "../src/app.js";
 import type { AuditRecorder } from "../src/audit/audit-recorder.js";
@@ -27,6 +26,7 @@ import {
   createUnusedAdminReports,
   createUnusedReferenceData,
 } from "./fakes/in-memory.js";
+import { createHttpClient } from "./fixtures/http-client.js";
 import { TEST_AIRPORTS } from "./fixtures/flights.js";
 
 
@@ -83,7 +83,7 @@ function createMemoryLogger() {
   };
 }
 
-function createTestContext() {
+async function createTestContext(t: TestContext) {
   const flights = createInMemoryFlightStore();
   const flightRepository = createInMemoryFlightRepository(flights);
   const bookingRepository = createInMemoryBookingRepository({ flights });
@@ -145,15 +145,15 @@ function createTestContext() {
   });
 
   return {
-    app,
+    client: await createHttpClient(t, app),
     logs: entries,
   };
 }
 
-test("adds x-request-id when client does not provide one", async () => {
-  const { app } = createTestContext();
+test("adds x-request-id when client does not provide one", async (t) => {
+  const { client } = await createTestContext(t);
 
-  const response = await request(app).get("/health");
+  const response = await client.get("/health");
 
   assert.equal(response.status, 200);
 
@@ -163,10 +163,10 @@ test("adds x-request-id when client does not provide one", async () => {
   assert.equal(response.headers["x-correlation-id"], requestId);
 });
 
-test("reuses client-provided x-request-id", async () => {
-  const { app } = createTestContext();
+test("reuses client-provided x-request-id", async (t) => {
+  const { client } = await createTestContext(t);
 
-  const response = await request(app)
+  const response = await client
     .get("/health")
     .set("x-request-id", "client-req-123");
 
@@ -175,10 +175,10 @@ test("reuses client-provided x-request-id", async () => {
   assert.equal(response.headers["x-correlation-id"], "client-req-123");
 });
 
-test("logs request started and finished events", async () => {
-  const { app, logs } = createTestContext();
+test("logs request started and finished events", async (t) => {
+  const { client, logs } = await createTestContext(t);
 
-  const response = await request(app).get("/api/flights");
+  const response = await client.get("/api/flights");
 
   assert.equal(response.status, 200);
 
@@ -220,7 +220,7 @@ test("logs request started and finished events", async () => {
   );
 });
 
-test("logs unexpected errors with request id without leaking them to client", async () => {
+test("logs unexpected errors with request id without leaking them to client", async (t) => {
   const failingRepository: FlightRepository = {
     async findPage() {
       throw new Error("sensitive database failure");
@@ -311,7 +311,8 @@ test("logs unexpected errors with request id without leaking them to client", as
     jwtSecret: "test-jwt-secret-at-least-32-chars!!",
   });
 
-  const response = await request(app)
+  const client = await createHttpClient(t, app);
+  const response = await client
     .get("/api/flights")
     .set("x-request-id", "req-error-1");
 

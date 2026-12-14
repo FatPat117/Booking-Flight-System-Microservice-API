@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import type { Express } from "express";
+import test, { type TestContext } from "node:test";
 import jwt from "jsonwebtoken";
-import request from "supertest";
+import type { Test } from "supertest";
 
 import { createApp } from "../src/app.js";
 import type { AuditRecorder } from "../src/audit/audit-recorder.js";
@@ -44,6 +43,7 @@ import {
   type InMemoryAuditRecorder,
   type InMemoryFlightStore,
 } from "./fakes/in-memory.js";
+import { createHttpClient, type HttpTestClient } from "./fixtures/http-client.js";
 
 const TEST_JWT_SECRET = "test-jwt-secret-at-least-32-chars!!";
 // Before every departure below, so the effective status is the stored one
@@ -224,19 +224,19 @@ function createAppWithRepository(
   });
 }
 
-function withAdminAuth(builder: request.Test) {
+function withAdminAuth(builder: Test) {
   return builder.set("Authorization", `Bearer ${signAccessToken("admin")}`);
 }
 
-function postFlight(app: Express) {
-  return withAdminAuth(request(app).post("/api/flights"));
+function postFlight(client: HttpTestClient) {
+  return withAdminAuth(client.post("/api/flights"));
 }
 
-function createTestContext(): {
-  app: Express;
+async function createTestContext(t: TestContext): Promise<{
+  client: HttpTestClient;
   audit: InMemoryAuditRecorder;
   repository: FlightRepository;
-} {
+}> {
   const flights = createInMemoryFlightStore();
   const repository = createInMemoryFlightRepository(flights);
   const audit = createInMemoryAuditRecorder();
@@ -245,12 +245,12 @@ function createTestContext(): {
     auditRecorder: audit,
   });
 
-  return { app, audit, repository };
+  return { client: await createHttpClient(t, app), audit, repository };
 }
 
-async function postRawJson(app: Express, rawJson: string) {
+async function postRawJson(client: HttpTestClient, rawJson: string) {
   return withAdminAuth(
-    request(app)
+    client
       .post("/api/flights")
       .set("Content-Type", "application/json"),
   ).send(rawJson);
@@ -286,17 +286,17 @@ function assertValidationFailed(
 // Health & reads
 // ---------------------------------------------------------------------------
 
-test("GET /health returns application health", async () => {
-  const { app } = createTestContext();
-  const response = await request(app).get("/health");
+test("GET /health returns application health", async (t) => {
+  const { client } = await createTestContext(t);
+  const response = await client.get("/health");
 
   assert.equal(response.status, 200);
   assert.deepEqual(response.body, { status: "ok" });
 });
 
-test("GET /api/flights returns an empty paginated collection", async () => {
-  const { app } = createTestContext();
-  const response = await request(app).get("/api/flights");
+test("GET /api/flights returns an empty paginated collection", async (t) => {
+  const { client } = await createTestContext(t);
+  const response = await client.get("/api/flights");
 
   assert.equal(response.status, 200);
   assert.deepEqual(response.body, {
@@ -310,9 +310,9 @@ test("GET /api/flights returns an empty paginated collection", async () => {
   });
 });
 
-test("GET /api/flights/:id returns 404 for missing flight", async () => {
-  const { app } = createTestContext();
-  const response = await request(app).get(
+test("GET /api/flights/:id returns 404 for missing flight", async (t) => {
+  const { client } = await createTestContext(t);
+  const response = await client.get(
     "/api/flights/c0ffee00-0000-4000-8000-000000000000",
   );
 
@@ -320,7 +320,7 @@ test("GET /api/flights/:id returns 404 for missing flight", async () => {
   assert.equal(response.body.error.code, "FLIGHT_NOT_FOUND");
 });
 
-test("GET /api/flights/:id with a malformed id is 404 and never reaches the repository", async () => {
+test("GET /api/flights/:id with a malformed id is 404 and never reaches the repository", async (t) => {
   const flights = createInMemoryFlightStore();
   const repository = createInMemoryFlightRepository(flights);
   // Stands in for Postgres rejecting a non-uuid with 22P02 (→ 500 before Day 45).
@@ -334,7 +334,8 @@ test("GET /api/flights/:id with a malformed id is 404 and never reaches the repo
     { flights, auditRecorder: createInMemoryAuditRecorder() },
   );
 
-  const response = await request(app).get("/api/flights/not-a-uuid");
+  const client = await createHttpClient(t, app);
+  const response = await client.get("/api/flights/not-a-uuid");
 
   assert.equal(response.status, 404);
   assert.equal(response.body.error.code, "FLIGHT_NOT_FOUND");
@@ -344,10 +345,10 @@ test("GET /api/flights/:id with a malformed id is 404 and never reaches the repo
 // Successful creation contract
 // ---------------------------------------------------------------------------
 
-test("POST /api/flights creates a normalized flight with Location header", async () => {
-  const { app } = createTestContext();
+test("POST /api/flights creates a normalized flight with Location header", async (t) => {
+  const { client } = await createTestContext(t);
 
-  const response = await postFlight(app)
+  const response = await postFlight(client)
     .send(
       makeValidFlight({
         flightNumber: "vn123",
@@ -384,7 +385,7 @@ test("POST /api/flights creates a normalized flight with Location header", async
   assert.equal(response.body.internalStatus, undefined);
   assert.equal(response.body.flight_number, undefined);
 
-  const getResponse = await request(app).get(
+  const getResponse = await client.get(
     `/api/flights/${response.body.id}`,
   );
   assert.equal(getResponse.status, 200);
@@ -392,20 +393,20 @@ test("POST /api/flights creates a normalized flight with Location header", async
   assert.equal(getResponse.body.flightNumber, "VN123");
 });
 
-test("POST /api/flights takes its seat count from the aircraft's layout", async () => {
-  const { app } = createTestContext();
+test("POST /api/flights takes its seat count from the aircraft's layout", async (t) => {
+  const { client } = await createTestContext(t);
 
-  const response = await postFlight(app)
+  const response = await postFlight(client)
     .send(makeValidFlight({ aircraftRegistration: "VN-A322" }));
 
   assert.equal(response.status, 201);
   assert.equal(response.body.availableSeats, 5);
 });
 
-test("POST /api/flights rejects availableSeats: capacity is no longer client-set (Day 46)", async () => {
-  const { app } = createTestContext();
+test("POST /api/flights rejects availableSeats: capacity is no longer client-set (Day 46)", async (t) => {
+  const { client } = await createTestContext(t);
 
-  const response = await postFlight(app)
+  const response = await postFlight(client)
     .send(makeValidFlight({ availableSeats: 300 }));
 
   assert.equal(response.status, 422);
@@ -418,10 +419,10 @@ test("POST /api/flights rejects availableSeats: capacity is no longer client-set
   );
 });
 
-test("POST /api/flights rejects priceInCents and currency: prices are fares per class now (Day 49A)", async () => {
-  const { app } = createTestContext();
+test("POST /api/flights rejects priceInCents and currency: prices are fares per class now (Day 49A)", async (t) => {
+  const { client } = await createTestContext(t);
 
-  const response = await postFlight(app).send(
+  const response = await postFlight(client).send(
     makeValidFlight({ priceInCents: 1_500_000, currency: "VND" }),
   );
 
@@ -438,22 +439,22 @@ test("POST /api/flights rejects priceInCents and currency: prices are fares per 
   );
 });
 
-test("POST /api/flights on a two-class aircraft returns both fares; a missing or extra class is 422", async () => {
-  const { app } = createTestContext();
+test("POST /api/flights on a two-class aircraft returns both fares; a missing or extra class is 422", async (t) => {
+  const { client } = await createTestContext(t);
 
-  const missing = await postFlight(app).send(
+  const missing = await postFlight(client).send(
     makeValidFlight({ aircraftRegistration: "VN-A350", fares: { ECONOMY: 1_500_000 } }),
   );
   assert.equal(missing.status, 422);
   assertValidationFailed(missing.body, "MISSING_FARE", "fares.BUSINESS");
 
-  const extra = await postFlight(app).send(
+  const extra = await postFlight(client).send(
     makeValidFlight({ fares: { ECONOMY: 1_500_000, BUSINESS: 4_200_000 } }),
   );
   assert.equal(extra.status, 422);
   assertValidationFailed(extra.body, "FARE_CLASS_NOT_ON_AIRCRAFT", "fares.BUSINESS");
 
-  const created = await postFlight(app).send(
+  const created = await postFlight(client).send(
     makeValidFlight({
       aircraftRegistration: "VN-A350",
       fares: { ECONOMY: 1_500_000, BUSINESS: 4_200_000 },
@@ -466,19 +467,19 @@ test("POST /api/flights on a two-class aircraft returns both fares; a missing or
   };
   assert.deepEqual(created.body.fares, expected);
 
-  const read = await request(app).get(`/api/flights/${created.body.id}`);
+  const read = await client.get(`/api/flights/${created.body.id}`);
   assert.deepEqual(read.body.fares, expected);
 
-  const seatMap = await request(app).get(`/api/flights/${created.body.id}/seats`);
+  const seatMap = await client.get(`/api/flights/${created.body.id}/seats`);
   assert.deepEqual(seatMap.body.fares, expected);
   assert.equal(seatMap.body.rows[0]?.seats[0]?.fareClass, "BUSINESS");
   assert.equal(seatMap.body.rows[2]?.seats[0]?.fareClass, "ECONOMY");
 });
 
-test("POST /api/flights names every unknown airport and aircraft at once (422)", async () => {
-  const { app } = createTestContext();
+test("POST /api/flights names every unknown airport and aircraft at once (422)", async (t) => {
+  const { client } = await createTestContext(t);
 
-  const response = await postFlight(app).send(
+  const response = await postFlight(client).send(
     makeValidFlight({
       origin: "XXX",
       destination: "YYY",
@@ -500,14 +501,14 @@ test("POST /api/flights names every unknown airport and aircraft at once (422)",
   );
 });
 
-test("POST /api/flights on an aircraft that is still flying (or turning around) is 409 AIRCRAFT_UNAVAILABLE", async () => {
-  const { app } = createTestContext();
+test("POST /api/flights on an aircraft that is still flying (or turning around) is 409 AIRCRAFT_UNAVAILABLE", async (t) => {
+  const { client } = await createTestContext(t);
 
-  const first = await postFlight(app).send(makeValidFlight());
+  const first = await postFlight(client).send(makeValidFlight());
   assert.equal(first.status, 201);
 
   // First lands 10:00 local; the aircraft is busy until 10:45 (BR-FLT-08).
-  const tooSoon = await postFlight(app).send(
+  const tooSoon = await postFlight(client).send(
     makeValidFlight({
       flightNumber: "VN124",
       origin: "HAN",
@@ -519,7 +520,7 @@ test("POST /api/flights on an aircraft that is still flying (or turning around) 
   assert.equal(tooSoon.status, 409);
   assert.equal(tooSoon.body.error.code, "AIRCRAFT_UNAVAILABLE");
 
-  const afterTurnaround = await postFlight(app).send(
+  const afterTurnaround = await postFlight(client).send(
     makeValidFlight({
       flightNumber: "VN124",
       origin: "HAN",
@@ -535,30 +536,30 @@ test("POST /api/flights on an aircraft that is still flying (or turning around) 
 // Opening a flight for sale (US-FLT-02)
 // ---------------------------------------------------------------------------
 
-function postOpen(app: Express, flightId: string) {
-  return withAdminAuth(request(app).post(`/api/flights/${flightId}/open`));
+function postOpen(client: HttpTestClient, flightId: string) {
+  return withAdminAuth(client.post(`/api/flights/${flightId}/open`));
 }
 
 async function createScheduledFlight(
-  app: Express,
+  client: HttpTestClient,
   overrides: Partial<FlightPayload> = {},
 ): Promise<string> {
-  const response = await postFlight(app).send(makeValidFlight(overrides));
+  const response = await postFlight(client).send(makeValidFlight(overrides));
   assert.equal(response.status, 201);
   assert.equal(response.body.status, "SCHEDULED");
   return response.body.id as string;
 }
 
-test("POST /api/flights/:id/open opens a scheduled flight and audits who did it", async () => {
-  const { app, audit } = createTestContext();
-  const flightId = await createScheduledFlight(app);
+test("POST /api/flights/:id/open opens a scheduled flight and audits who did it", async (t) => {
+  const { client, audit } = await createTestContext(t);
+  const flightId = await createScheduledFlight(client);
 
-  const response = await postOpen(app, flightId).set("x-request-id", "open-1");
+  const response = await postOpen(client, flightId).set("x-request-id", "open-1");
 
   assert.equal(response.status, 200);
   assert.equal(response.body.id, flightId);
   assert.equal(response.body.status, "OPEN");
-  assert.equal((await request(app).get(`/api/flights/${flightId}`)).body.status, "OPEN");
+  assert.equal((await client.get(`/api/flights/${flightId}`)).body.status, "OPEN");
 
   const opened = audit.records.find((record) => record.action === "FLIGHT_OPENED");
   assert.ok(opened);
@@ -571,12 +572,12 @@ test("POST /api/flights/:id/open opens a scheduled flight and audits who did it"
   });
 });
 
-test("opening an already open flight is 409 INVALID_FLIGHT_STATUS (NOT_ALLOWED), audited once", async () => {
-  const { app, audit } = createTestContext();
-  const flightId = await createScheduledFlight(app);
-  assert.equal((await postOpen(app, flightId)).status, 200);
+test("opening an already open flight is 409 INVALID_FLIGHT_STATUS (NOT_ALLOWED), audited once", async (t) => {
+  const { client, audit } = await createTestContext(t);
+  const flightId = await createScheduledFlight(client);
+  assert.equal((await postOpen(client, flightId)).status, 200);
 
-  const again = await postOpen(app, flightId);
+  const again = await postOpen(client, flightId);
 
   assert.equal(again.status, 409);
   assert.equal(again.body.error.code, "INVALID_FLIGHT_STATUS");
@@ -593,23 +594,23 @@ test("opening an already open flight is 409 INVALID_FLIGHT_STATUS (NOT_ALLOWED),
   );
 });
 
-test("opening a flight that departs in 1 hour or less is 409 DEPARTURE_TOO_SOON and it stays SCHEDULED", async () => {
-  const { app } = createTestContext();
+test("opening a flight that departs in 1 hour or less is 409 DEPARTURE_TOO_SOON and it stays SCHEDULED", async (t) => {
+  const { client } = await createTestContext(t);
   // NOW + 1 h exactly: the guard needs *more* than 1 hour (BR-FLT-05/06).
-  const flightId = await createScheduledFlight(app, {
+  const flightId = await createScheduledFlight(client, {
     departureAt: "2026-07-01T01:00:00Z",
     arrivalAt: "2026-07-01T03:00:00Z",
   });
 
-  const response = await postOpen(app, flightId);
+  const response = await postOpen(client, flightId);
 
   assert.equal(response.status, 409);
   assert.equal(response.body.error.code, "INVALID_FLIGHT_STATUS");
   assert.equal(response.body.error.details[0].code, "DEPARTURE_TOO_SOON");
-  assert.equal((await request(app).get(`/api/flights/${flightId}`)).body.status, "SCHEDULED");
+  assert.equal((await client.get(`/api/flights/${flightId}`)).body.status, "SCHEDULED");
 });
 
-test("losing the compare-and-set to a concurrent open is 409 FLIGHT_STATUS_CHANGED with no audit", async () => {
+test("losing the compare-and-set to a concurrent open is 409 FLIGHT_STATUS_CHANGED with no audit", async (t) => {
   const flights = createInMemoryFlightStore();
   const inner = createInMemoryFlightRepository(flights);
   const audit = createInMemoryAuditRecorder();
@@ -622,9 +623,10 @@ test("losing the compare-and-set to a concurrent open is 409 FLIGHT_STATUS_CHANG
     },
   };
   const app = createAppWithRepository(racing, { flights, auditRecorder: audit });
-  const flightId = await createScheduledFlight(app);
+  const client = await createHttpClient(t, app);
+  const flightId = await createScheduledFlight(client);
 
-  const response = await postOpen(app, flightId);
+  const response = await postOpen(client, flightId);
 
   assert.equal(response.status, 409);
   assert.equal(response.body.error.code, "FLIGHT_STATUS_CHANGED");
@@ -635,11 +637,11 @@ test("losing the compare-and-set to a concurrent open is 409 FLIGHT_STATUS_CHANG
   );
 });
 
-test("opening an unknown or malformed flight id is 404 FLIGHT_NOT_FOUND", async () => {
-  const { app } = createTestContext();
+test("opening an unknown or malformed flight id is 404 FLIGHT_NOT_FOUND", async (t) => {
+  const { client } = await createTestContext(t);
 
-  const unknown = await postOpen(app, "c0ffee00-0000-4000-8000-000000000000");
-  const malformed = await postOpen(app, "not-a-uuid");
+  const unknown = await postOpen(client, "c0ffee00-0000-4000-8000-000000000000");
+  const malformed = await postOpen(client, "not-a-uuid");
 
   for (const response of [unknown, malformed]) {
     assert.equal(response.status, 404);
@@ -647,40 +649,40 @@ test("opening an unknown or malformed flight id is 404 FLIGHT_NOT_FOUND", async 
   }
 });
 
-test("only an admin can open a flight: 401 without a token, 403 for a user", async () => {
-  const { app } = createTestContext();
-  const flightId = await createScheduledFlight(app);
+test("only an admin can open a flight: 401 without a token, 403 for a user", async (t) => {
+  const { client } = await createTestContext(t);
+  const flightId = await createScheduledFlight(client);
 
-  const anonymous = await request(app).post(`/api/flights/${flightId}/open`);
-  const user = await request(app)
+  const anonymous = await client.post(`/api/flights/${flightId}/open`);
+  const user = await client
     .post(`/api/flights/${flightId}/open`)
     .set("Authorization", `Bearer ${signAccessToken("user")}`);
 
   assert.equal(anonymous.status, 401);
   assert.equal(user.status, 403);
-  assert.equal((await request(app).get(`/api/flights/${flightId}`)).body.status, "SCHEDULED");
+  assert.equal((await client.get(`/api/flights/${flightId}`)).body.status, "SCHEDULED");
 });
 
 // ---------------------------------------------------------------------------
 // Cancelling a flight (US-OPS-01, Decision 18)
 // ---------------------------------------------------------------------------
 
-function postCancel(app: Express, flightId: string) {
-  return withAdminAuth(request(app).post(`/api/flights/${flightId}/cancel`));
+function postCancel(client: HttpTestClient, flightId: string) {
+  return withAdminAuth(client.post(`/api/flights/${flightId}/cancel`));
 }
 
-test("POST /api/flights/:id/cancel answers 200 with the cancelled flight and its remaining bookings, audited once", async () => {
-  const { app, audit } = createTestContext();
-  const flightId = await createScheduledFlight(app);
-  assert.equal((await postOpen(app, flightId)).status, 200);
+test("POST /api/flights/:id/cancel answers 200 with the cancelled flight and its remaining bookings, audited once", async (t) => {
+  const { client, audit } = await createTestContext(t);
+  const flightId = await createScheduledFlight(client);
+  assert.equal((await postOpen(client, flightId)).status, 200);
 
-  const response = await postCancel(app, flightId).set("x-request-id", "cancel-1");
+  const response = await postCancel(client, flightId).set("x-request-id", "cancel-1");
 
   assert.equal(response.status, 200);
   assert.equal(response.body.flight.id, flightId);
   assert.equal(response.body.flight.status, "CANCELLED");
   assert.equal(response.body.remainingBookings, 0);
-  assert.equal((await request(app).get(`/api/flights/${flightId}`)).body.status, "CANCELLED");
+  assert.equal((await client.get(`/api/flights/${flightId}`)).body.status, "CANCELLED");
 
   const cancelled = audit.records.filter((record) => record.action === "FLIGHT_CANCELLED");
   assert.equal(cancelled.length, 1);
@@ -689,60 +691,60 @@ test("POST /api/flights/:id/cancel answers 200 with the cancelled flight and its
   assert.deepEqual(cancelled[0]?.metadata, { flightNumber: "VN123", previousStatus: "OPEN" });
 });
 
-test("cancelling a cancelled flight again is 200 with the same body shape and no second audit", async () => {
-  const { app, audit } = createTestContext();
-  const flightId = await createScheduledFlight(app);
-  const first = await postCancel(app, flightId);
+test("cancelling a cancelled flight again is 200 with the same body shape and no second audit", async (t) => {
+  const { client, audit } = await createTestContext(t);
+  const flightId = await createScheduledFlight(client);
+  const first = await postCancel(client, flightId);
 
-  const again = await postCancel(app, flightId);
+  const again = await postCancel(client, flightId);
 
   assert.equal(again.status, 200);
   assert.deepEqual(again.body, first.body);
   assert.equal(audit.records.filter((record) => record.action === "FLIGHT_CANCELLED").length, 1);
 });
 
-test("cancelling a departed flight is 409 INVALID_FLIGHT_STATUS (NOT_ALLOWED) and it stays as it was", async () => {
-  const { app, audit } = createTestContext();
+test("cancelling a departed flight is 409 INVALID_FLIGHT_STATUS (NOT_ALLOWED) and it stays as it was", async (t) => {
+  const { client, audit } = await createTestContext(t);
   // Departed one second before NOW: it reads DEPARTED as soon as it exists.
-  const created = await postFlight(app).send(
+  const created = await postFlight(client).send(
     makeValidFlight({ departureAt: "2026-06-30T23:59:59Z", arrivalAt: "2026-07-01T01:59:59Z" }),
   );
   assert.equal(created.status, 201);
   assert.equal(created.body.status, "DEPARTED");
   const flightId = created.body.id as string;
 
-  const response = await postCancel(app, flightId);
+  const response = await postCancel(client, flightId);
 
   assert.equal(response.status, 409);
   assert.equal(response.body.error.code, "INVALID_FLIGHT_STATUS");
   assert.equal(response.body.error.message, "Cannot cancel a flight that is DEPARTED");
   assert.equal(response.body.error.details[0].code, "NOT_ALLOWED");
-  assert.equal((await request(app).get(`/api/flights/${flightId}`)).body.status, "DEPARTED");
+  assert.equal((await client.get(`/api/flights/${flightId}`)).body.status, "DEPARTED");
   assert.equal(audit.records.filter((record) => record.action === "FLIGHT_CANCELLED").length, 0);
 });
 
-test("cancelling an unknown or malformed flight id is 404 FLIGHT_NOT_FOUND", async () => {
-  const { app } = createTestContext();
+test("cancelling an unknown or malformed flight id is 404 FLIGHT_NOT_FOUND", async (t) => {
+  const { client } = await createTestContext(t);
 
   for (const id of ["c0ffee00-0000-4000-8000-000000000000", "not-a-uuid"]) {
-    const response = await postCancel(app, id);
+    const response = await postCancel(client, id);
     assert.equal(response.status, 404);
     assert.equal(response.body.error.code, "FLIGHT_NOT_FOUND");
   }
 });
 
-test("only an admin can cancel a flight: 401 without a token, 403 for a user", async () => {
-  const { app } = createTestContext();
-  const flightId = await createScheduledFlight(app);
+test("only an admin can cancel a flight: 401 without a token, 403 for a user", async (t) => {
+  const { client } = await createTestContext(t);
+  const flightId = await createScheduledFlight(client);
 
-  const anonymous = await request(app).post(`/api/flights/${flightId}/cancel`);
-  const user = await request(app)
+  const anonymous = await client.post(`/api/flights/${flightId}/cancel`);
+  const user = await client
     .post(`/api/flights/${flightId}/cancel`)
     .set("Authorization", `Bearer ${signAccessToken("user")}`);
 
   assert.equal(anonymous.status, 401);
   assert.equal(user.status, 403);
-  assert.equal((await request(app).get(`/api/flights/${flightId}`)).body.status, "SCHEDULED");
+  assert.equal((await client.get(`/api/flights/${flightId}`)).body.status, "SCHEDULED");
 });
 
 // ---------------------------------------------------------------------------
@@ -766,11 +768,11 @@ function collectKeys(value: unknown, keys = new Set<string>()): Set<string> {
   return keys;
 }
 
-test("GET /api/flights/:id/seats is public: every seat grouped by row, in order, all AVAILABLE on a new flight", async () => {
-  const { app } = createTestContext();
-  const flightId = await createScheduledFlight(app); // VN-A321, 120 seats, rows of 6
+test("GET /api/flights/:id/seats is public: every seat grouped by row, in order, all AVAILABLE on a new flight", async (t) => {
+  const { client } = await createTestContext(t);
+  const flightId = await createScheduledFlight(client); // VN-A321, 120 seats, rows of 6
 
-  const response = await request(app).get(`/api/flights/${flightId}/seats`);
+  const response = await client.get(`/api/flights/${flightId}/seats`);
 
   assert.equal(response.status, 200);
   assert.equal(response.body.flightId, flightId);
@@ -786,17 +788,17 @@ test("GET /api/flights/:id/seats is public: every seat grouped by row, in order,
   assert.equal(response.body.rows.at(-1).row, 20);
 });
 
-test("the seat map shows a held seat as HELD and no key anywhere says who holds it", async () => {
-  const { app } = createTestContext();
-  const flightId = await createScheduledFlight(app);
-  assert.equal((await postOpen(app, flightId)).status, 200);
-  const booking = await request(app)
+test("the seat map shows a held seat as HELD and no key anywhere says who holds it", async (t) => {
+  const { client } = await createTestContext(t);
+  const flightId = await createScheduledFlight(client);
+  assert.equal((await postOpen(client, flightId)).status, 200);
+  const booking = await client
     .post(`/api/flights/${flightId}/bookings`)
     .set("Authorization", `Bearer ${signAccessToken("user")}`)
     .send({ fareClass: "ECONOMY", passengers: [{ name: "Alice Nguyen" }] });
   assert.equal(booking.status, 201);
 
-  const response = await request(app).get(`/api/flights/${flightId}/seats`);
+  const response = await client.get(`/api/flights/${flightId}/seats`);
 
   assert.equal(response.status, 200);
   assert.deepEqual(response.body.rows[0].seats[0], {
@@ -830,11 +832,11 @@ test("the seat map shows a held seat as HELD and no key anywhere says who holds 
   assert.ok(!body.includes("test-user-id"));
 });
 
-test("GET /api/flights/:id/seats for an unknown or malformed id is 404 FLIGHT_NOT_FOUND", async () => {
-  const { app } = createTestContext();
+test("GET /api/flights/:id/seats for an unknown or malformed id is 404 FLIGHT_NOT_FOUND", async (t) => {
+  const { client } = await createTestContext(t);
 
-  const unknown = await request(app).get("/api/flights/c0ffee00-0000-4000-8000-000000000000/seats");
-  const malformed = await request(app).get("/api/flights/not-a-uuid/seats");
+  const unknown = await client.get("/api/flights/c0ffee00-0000-4000-8000-000000000000/seats");
+  const malformed = await client.get("/api/flights/not-a-uuid/seats");
 
   for (const response of [unknown, malformed]) {
     assert.equal(response.status, 404);
@@ -851,9 +853,9 @@ test("rejects valid JSON primitives and arrays with INVALID_BODY", async (t) => 
   ];
 
   for (const testCase of cases) {
-    await t.test(testCase.name, async () => {
-      const { app } = createTestContext();
-      const response = await postRawJson(app, testCase.raw);
+    await t.test(testCase.name, async (t) => {
+      const { client } = await createTestContext(t);
+      const response = await postRawJson(client, testCase.raw);
 
       assert.equal(response.status, 422);
       assertValidationFailed(response.body, "INVALID_BODY", "body");
@@ -861,9 +863,9 @@ test("rejects valid JSON primitives and arrays with INVALID_BODY", async (t) => 
   }
 });
 
-test("malformed JSON returns 400 MALFORMED_JSON as JSON", async () => {
-  const { app } = createTestContext();
-  const response = await postRawJson(app, '{"flightNumber":');
+test("malformed JSON returns 400 MALFORMED_JSON as JSON", async (t) => {
+  const { client } = await createTestContext(t);
+  const response = await postRawJson(client, '{"flightNumber":');
 
   assert.equal(response.status, 400);
   assert.match(response.headers["content-type"] ?? "", /application\/json/);
@@ -874,18 +876,18 @@ test("malformed JSON returns 400 MALFORMED_JSON as JSON", async () => {
   assert.ok(!JSON.stringify(response.body).includes("flightNumber"));
 });
 
-test("GET /api/unknown returns 404 ROUTE_NOT_FOUND", async () => {
-  const { app } = createTestContext();
-  const response = await request(app).get("/api/unknown");
+test("GET /api/unknown returns 404 ROUTE_NOT_FOUND", async (t) => {
+  const { client } = await createTestContext(t);
+  const response = await client.get("/api/unknown");
 
   assert.equal(response.status, 404);
   assert.match(response.headers["content-type"] ?? "", /application\/json/);
   assert.equal(response.body.error.code, "ROUTE_NOT_FOUND");
 });
 
-test("PUT /api/flights currently resolves as ROUTE_NOT_FOUND", async () => {
-  const { app } = createTestContext();
-  const response = await request(app)
+test("PUT /api/flights currently resolves as ROUTE_NOT_FOUND", async (t) => {
+  const { client } = await createTestContext(t);
+  const response = await client
     .put("/api/flights")
     .send(makeValidFlight());
 
@@ -893,7 +895,7 @@ test("PUT /api/flights currently resolves as ROUTE_NOT_FOUND", async () => {
   assert.equal(response.body.error.code, "ROUTE_NOT_FOUND");
 });
 
-test("unexpected errors return generic 500 without leaking internals", async () => {
+test("unexpected errors return generic 500 without leaking internals", async (t) => {
   const express = (await import("express")).default;
   const { createErrorHandler } = await import("../src/http-errors.js");
   const { logger } = createMemoryLogger();
@@ -904,7 +906,8 @@ test("unexpected errors return generic 500 without leaking internals", async () 
   });
   testApp.use(createErrorHandler(logger));
 
-  const response = await request(testApp).get("/boom");
+  const client = await createHttpClient(t, testApp);
+  const response = await client.get("/boom");
 
   assert.equal(response.status, 500);
   assert.equal(response.body.error.code, "INTERNAL_SERVER_ERROR");
@@ -920,9 +923,9 @@ test("unexpected errors return generic 500 without leaking internals", async () 
 // Required fields & primitive types
 // ---------------------------------------------------------------------------
 
-test("rejects empty object with missing fields", async () => {
-  const { app } = createTestContext();
-  const response = await postFlight(app).send({});
+test("rejects empty object with missing fields", async (t) => {
+  const { client } = await createTestContext(t);
+  const response = await postFlight(client).send({});
 
   assert.equal(response.status, 422);
   assertValidationFailed(response.body);
@@ -1000,9 +1003,9 @@ test("rejects wrong primitive types and empty strings", async (t) => {
   ];
 
   for (const testCase of cases) {
-    await t.test(testCase.name, async () => {
-      const { app } = createTestContext();
-      const response = await postFlight(app)
+    await t.test(testCase.name, async (t) => {
+      const { client } = await createTestContext(t);
+      const response = await postFlight(client)
         .send(makeValidFlight(testCase.override));
 
       assert.equal(response.status, 422);
@@ -1047,9 +1050,9 @@ test("rejects business invariant violations", async (t) => {
   ];
 
   for (const testCase of cases) {
-    await t.test(testCase.name, async () => {
-      const { app } = createTestContext();
-      const response = await postFlight(app)
+    await t.test(testCase.name, async (t) => {
+      const { client } = await createTestContext(t);
+      const response = await postFlight(client)
         .send(makeValidFlight(testCase.override));
 
       assert.equal(response.status, 422);
@@ -1106,9 +1109,9 @@ test("calendar date validation", async (t) => {
   ];
 
   for (const testCase of rejectCases) {
-    await t.test(testCase.name, async () => {
-      const { app } = createTestContext();
-      const response = await postFlight(app)
+    await t.test(testCase.name, async (t) => {
+      const { client } = await createTestContext(t);
+      const response = await postFlight(client)
         .send(
           makeValidFlight({
             departureAt: testCase.departureAt,
@@ -1121,9 +1124,9 @@ test("calendar date validation", async (t) => {
     });
   }
 
-  await t.test("accepts leap day 2028-02-29", async () => {
-    const { app } = createTestContext();
-    const response = await postFlight(app)
+  await t.test("accepts leap day 2028-02-29", async (t) => {
+    const { client } = await createTestContext(t);
+    const response = await postFlight(client)
       .send(
         makeValidFlight({
           departureAt: "2028-02-29T08:00:00Z",
@@ -1140,13 +1143,13 @@ test("calendar date validation", async (t) => {
 // Duplicate & mutation safety
 // ---------------------------------------------------------------------------
 
-test("duplicate flightNumber + departure instant returns 409 and keeps one record", async () => {
-  const { app } = createTestContext();
+test("duplicate flightNumber + departure instant returns 409 and keeps one record", async (t) => {
+  const { client } = await createTestContext(t);
 
-  const first = await postFlight(app).send(makeValidFlight());
+  const first = await postFlight(client).send(makeValidFlight());
   assert.equal(first.status, 201);
 
-  const second = await postFlight(app)
+  const second = await postFlight(client)
     .send(
       makeValidFlight({
         flightNumber: "vn123",
@@ -1158,26 +1161,26 @@ test("duplicate flightNumber + departure instant returns 409 and keeps one recor
   assert.equal(second.status, 409);
   assert.equal(second.body.error.code, "FLIGHT_ALREADY_EXISTS");
 
-  const list = await request(app).get("/api/flights");
+  const list = await client.get("/api/flights");
   assert.equal(list.status, 200);
   assert.equal(list.body.items.length, 1);
   assert.equal(list.body.pagination.totalItems, 1);
 });
 
-test("invalid request does not mutate collection", async () => {
-  const { app } = createTestContext();
+test("invalid request does not mutate collection", async (t) => {
+  const { client } = await createTestContext(t);
 
-  const before = await request(app).get("/api/flights");
+  const before = await client.get("/api/flights");
   assert.equal(before.body.items.length, 0);
 
-  const invalid = await postFlight(app).send({});
+  const invalid = await postFlight(client).send({});
   assert.equal(invalid.status, 422);
 
-  const after = await request(app).get("/api/flights");
+  const after = await client.get("/api/flights");
   assert.equal(after.body.items.length, 0);
 });
 
-test("repository unexpected failure returns generic 500 without leaking internals", async () => {
+test("repository unexpected failure returns generic 500 without leaking internals", async (t) => {
   const failingRepository: FlightRepository = {
     findPage() {
       throw new Error("sensitive database failure");
@@ -1200,7 +1203,8 @@ test("repository unexpected failure returns generic 500 without leaking internal
     flights: createInMemoryFlightStore(),
     auditRecorder: createInMemoryAuditRecorder(),
   });
-  const response = await request(app).get("/api/flights");
+  const client = await createHttpClient(t, app);
+  const response = await client.get("/api/flights");
 
   assert.equal(response.status, 500);
   assert.equal(response.body.error.code, "INTERNAL_SERVER_ERROR");
@@ -1213,8 +1217,8 @@ test("repository unexpected failure returns generic 500 without leaking internal
 // Pagination
 // ---------------------------------------------------------------------------
 
-test("GET /api/flights returns the requested page", async () => {
-  const { app } = createTestContext();
+test("GET /api/flights returns the requested page", async (t) => {
+  const { client } = await createTestContext(t);
 
   const departures = [
     "2026-08-11T08:00:00Z",
@@ -1229,7 +1233,7 @@ test("GET /api/flights returns the requested page", async () => {
     const arrivalDate = new Date(departureAt);
     arrivalDate.setUTCHours(arrivalDate.getUTCHours() + 2);
 
-    const response = await postFlight(app)
+    const response = await postFlight(client)
       .send(
         makeValidFlight({
           flightNumber: `VN10${index + 1}`,
@@ -1241,7 +1245,7 @@ test("GET /api/flights returns the requested page", async () => {
     assert.equal(response.status, 201);
   }
 
-  const response = await request(app).get(
+  const response = await client.get(
     "/api/flights?page=2&pageSize=2",
   );
 
@@ -1261,39 +1265,39 @@ test("GET /api/flights returns the requested page", async () => {
   });
 });
 
-test("GET /api/flights rejects invalid page", async () => {
-  const { app } = createTestContext();
-  const response = await request(app).get("/api/flights?page=0");
+test("GET /api/flights rejects invalid page", async (t) => {
+  const { client } = await createTestContext(t);
+  const response = await client.get("/api/flights?page=0");
 
   assert.equal(response.status, 422);
   assertValidationFailed(response.body, "INVALID_PAGE", "page");
 });
 
-test("GET /api/flights rejects pageSize above maximum", async () => {
-  const { app } = createTestContext();
-  const response = await request(app).get("/api/flights?pageSize=101");
+test("GET /api/flights rejects pageSize above maximum", async (t) => {
+  const { client } = await createTestContext(t);
+  const response = await client.get("/api/flights?pageSize=101");
 
   assert.equal(response.status, 422);
   assertValidationFailed(response.body, "INVALID_PAGE_SIZE", "pageSize");
 });
 
-test("GET /api/flights rejects repeated page parameters", async () => {
-  const { app } = createTestContext();
-  const response = await request(app).get("/api/flights?page=1&page=2");
+test("GET /api/flights rejects repeated page parameters", async (t) => {
+  const { client } = await createTestContext(t);
+  const response = await client.get("/api/flights?page=1&page=2");
 
   assert.equal(response.status, 422);
   assertValidationFailed(response.body, "INVALID_PAGE", "page");
 });
 
-test("GET /api/flights returns an empty page beyond the end", async () => {
-  const { app } = createTestContext();
+test("GET /api/flights returns an empty page beyond the end", async (t) => {
+  const { client } = await createTestContext(t);
 
-  const created = await postFlight(app)
+  const created = await postFlight(client)
     .send(makeValidFlight());
 
   assert.equal(created.status, 201);
 
-  const response = await request(app).get(
+  const response = await client.get(
     "/api/flights?page=10&pageSize=2",
   );
 
@@ -1311,10 +1315,10 @@ test("GET /api/flights returns an empty page beyond the end", async () => {
 // Audit trail
 // ---------------------------------------------------------------------------
 
-test("POST /api/flights records an audit log when created", async () => {
-  const { app, audit, repository } = createTestContext();
+test("POST /api/flights records an audit log when created", async (t) => {
+  const { client, audit, repository } = await createTestContext(t);
 
-  const response = await request(app)
+  const response = await client
     .post("/api/flights")
     .set("Authorization", `Bearer ${signAccessToken("admin")}`)
     .set("x-request-id", "audit-request-1")
@@ -1344,10 +1348,10 @@ test("POST /api/flights records an audit log when created", async () => {
   });
 });
 
-test("unauthenticated create request does not record audit", async () => {
-  const { app, audit } = createTestContext();
+test("unauthenticated create request does not record audit", async (t) => {
+  const { client, audit } = await createTestContext(t);
 
-  const response = await request(app)
+  const response = await client
     .post("/api/flights")
     .send(makeValidFlight());
 
@@ -1357,10 +1361,10 @@ test("unauthenticated create request does not record audit", async () => {
   assert.equal(audit.records.length, 0);
 });
 
-test("non-admin JWT cannot create flight", async () => {
-  const { app, audit } = createTestContext();
+test("non-admin JWT cannot create flight", async (t) => {
+  const { client, audit } = await createTestContext(t);
 
-  const response = await request(app)
+  const response = await client
     .post("/api/flights")
     .set("Authorization", `Bearer ${signAccessToken("user")}`)
     .send(makeValidFlight());
@@ -1371,10 +1375,10 @@ test("non-admin JWT cannot create flight", async () => {
   assert.equal(audit.records.length, 0);
 });
 
-test("invalid create request does not record audit", async () => {
-  const { app, audit } = createTestContext();
+test("invalid create request does not record audit", async (t) => {
+  const { client, audit } = await createTestContext(t);
 
-  const response = await request(app)
+  const response = await client
     .post("/api/flights")
     .set("Authorization", `Bearer ${signAccessToken("admin")}`)
     .send({});
@@ -1384,19 +1388,19 @@ test("invalid create request does not record audit", async () => {
   assert.equal(audit.records.length, 0);
 });
 
-test("duplicate create request does not record an additional audit log", async () => {
-  const { app, audit } = createTestContext();
+test("duplicate create request does not record an additional audit log", async (t) => {
+  const { client, audit } = await createTestContext(t);
 
   const payload = makeValidFlight();
 
-  const first = await request(app)
+  const first = await client
     .post("/api/flights")
     .set("Authorization", `Bearer ${signAccessToken("admin")}`)
     .send(payload);
 
   assert.equal(first.status, 201);
 
-  const duplicate = await request(app)
+  const duplicate = await client
     .post("/api/flights")
     .set("Authorization", `Bearer ${signAccessToken("admin")}`)
     .send(payload);
@@ -1408,8 +1412,8 @@ test("duplicate create request does not record an additional audit log", async (
 
 // ---- Day 51: GET /api/flights/search (US-FLT-04, Decision 17) ----
 
-async function searchContext() {
-  const { app, repository } = createTestContext();
+async function searchContext(t: TestContext) {
+  const { client, repository } = await createTestContext(t);
   const flights = [FIXTURE_AIRCRAFT_ID, FIXTURE_OTHER_AIRCRAFT_ID, FIXTURE_TWO_CLASS_AIRCRAFT_ID].map((aircraftId, index) =>
     makeFlight({
       aircraftId,
@@ -1420,15 +1424,15 @@ async function searchContext() {
   for (const flight of flights) {
     assert.equal((await repository.create(flight)).outcome, "created");
   }
-  return { app, flights };
+  return { client, flights };
 }
 
 const SEARCH = "/api/flights/search?origin=ZZA&destination=ZZB&departureDateFrom=2027-03-11";
 
-test("GET /api/flights/search needs no token and pages with nextCursor until hasNextPage is false", async () => {
-  const { app, flights } = await searchContext();
+test("GET /api/flights/search needs no token and pages with nextCursor until hasNextPage is false", async (t) => {
+  const { client, flights } = await searchContext(t);
 
-  const first = await request(app).get(`${SEARCH}&limit=2`);
+  const first = await client.get(`${SEARCH}&limit=2`);
   assert.equal(first.status, 200);
   assert.deepEqual(first.body.items.map((item: { id: string }) => item.id), [flights[0]?.id, flights[1]?.id]);
   assert.equal(first.body.page.hasNextPage, true);
@@ -1438,16 +1442,16 @@ test("GET /api/flights/search needs no token and pages with nextCursor until has
     { fareClass: "ECONOMY", availableSeats: 120, fare: { amount: 1_500_000, currency: "VND" } },
   ]);
 
-  const second = await request(app).get(`${SEARCH}&limit=2&cursor=${first.body.page.nextCursor}`);
+  const second = await client.get(`${SEARCH}&limit=2&cursor=${first.body.page.nextCursor}`);
   assert.equal(second.status, 200);
   assert.deepEqual(second.body.items.map((item: { id: string }) => item.id), [flights[2]?.id]);
   assert.deepEqual(second.body.page, { hasNextPage: false, nextCursor: null });
 });
 
-test("GET /api/flights/search answers 422 with every invalid parameter: 8 days, 10 passengers, a bad code", async () => {
-  const { app } = await searchContext();
+test("GET /api/flights/search answers 422 with every invalid parameter: 8 days, 10 passengers, a bad code", async (t) => {
+  const { client } = await searchContext(t);
 
-  const response = await request(app).get(
+  const response = await client.get(
     "/api/flights/search?origin=Z1&destination=ZZB&departureDateFrom=2027-03-11&departureDateTo=2027-03-18&passengers=10",
   );
 
@@ -1459,13 +1463,13 @@ test("GET /api/flights/search answers 422 with every invalid parameter: 8 days, 
   );
 });
 
-test("GET /api/flights/search answers 400 INVALID_CURSOR for a damaged cursor or one from another search", async () => {
-  const { app } = await searchContext();
-  const first = await request(app).get(`${SEARCH}&limit=1`);
+test("GET /api/flights/search answers 400 INVALID_CURSOR for a damaged cursor or one from another search", async (t) => {
+  const { client } = await searchContext(t);
+  const first = await client.get(`${SEARCH}&limit=1`);
   const cursor: string = first.body.page.nextCursor;
 
-  const damaged = await request(app).get(`${SEARCH}&limit=1&cursor=${cursor.slice(0, -2)}xx`);
-  const otherSearch = await request(app).get(`${SEARCH}&limit=1&passengers=2&cursor=${cursor}`);
+  const damaged = await client.get(`${SEARCH}&limit=1&cursor=${cursor.slice(0, -2)}xx`);
+  const otherSearch = await client.get(`${SEARCH}&limit=1&passengers=2&cursor=${cursor}`);
 
   for (const response of [damaged, otherSearch]) {
     assert.equal(response.status, 400);
@@ -1473,8 +1477,8 @@ test("GET /api/flights/search answers 400 INVALID_CURSOR for a damaged cursor or
   }
 });
 
-test("GET /api/flights/:id adds availability per class matching the seat map, and local times (US-FLT-05)", async () => {
-  const { app, repository } = createTestContext();
+test("GET /api/flights/:id adds availability per class matching the seat map, and local times (US-FLT-05)", async (t) => {
+  const { client, repository } = await createTestContext(t);
   const flight = makeFlight({
     aircraftId: FIXTURE_TWO_CLASS_AIRCRAFT_ID,
     departureAt: "2027-03-11T16:00:00.000Z",
@@ -1482,8 +1486,8 @@ test("GET /api/flights/:id adds availability per class matching the seat map, an
   });
   assert.equal((await repository.create(flight)).outcome, "created");
 
-  const details = await request(app).get(`/api/flights/${flight.id}`);
-  const seatMap = await request(app).get(`/api/flights/${flight.id}/seats`);
+  const details = await client.get(`/api/flights/${flight.id}`);
+  const seatMap = await client.get(`/api/flights/${flight.id}/seats`);
 
   assert.equal(details.status, 200);
   assert.equal(details.body.departureLocal, "2027-03-11T23:00:00+07:00");
@@ -1498,10 +1502,10 @@ test("GET /api/flights/:id adds availability per class matching the seat map, an
   ]);
 });
 
-test("GET /api/flights/search items carry departure and arrival in local time with the day offset", async () => {
-  const { app, flights } = await searchContext();
+test("GET /api/flights/search items carry departure and arrival in local time with the day offset", async (t) => {
+  const { client, flights } = await searchContext(t);
 
-  const response = await request(app).get(`${SEARCH}&limit=1`);
+  const response = await client.get(`${SEARCH}&limit=1`);
 
   assert.equal(response.status, 200);
   assert.equal(response.body.items[0].id, flights[0]?.id);

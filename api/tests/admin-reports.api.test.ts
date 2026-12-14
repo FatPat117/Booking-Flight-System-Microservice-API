@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import jwt from "jsonwebtoken";
-import request from "supertest";
 
 import { parseSeatPosition } from "../src/aircraft/seat-position.js";
 import { createApp } from "../src/app.js";
@@ -27,6 +26,7 @@ import {
   createUnusedPayForBooking,
   createUnusedReferenceData,
 } from "./fakes/in-memory.js";
+import { createHttpClient } from "./fixtures/http-client.js";
 
 const TEST_JWT_SECRET = "test-jwt-secret-at-least-32-chars!!";
 const NOW = new Date("2026-10-10T00:00:00.000Z");
@@ -45,7 +45,7 @@ const as = (accessToken: string) => ({ Authorization: `Bearer ${accessToken}` })
  * with a flight holding two CONFIRMED passengers and one valid hold. The
  * logger keeps every line, so a test can look for personal data in it.
  */
-async function createContext(options: { auditRecorder?: AuditRecorder } = {}) {
+async function createContext(t: TestContext, options: { auditRecorder?: AuditRecorder } = {}) {
   const store = createInMemoryFlightStore();
   const flights = createInMemoryFlightRepository(store);
   const bookings = createInMemoryBookingRepository({ flights: store });
@@ -115,7 +115,7 @@ async function createContext(options: { auditRecorder?: AuditRecorder } = {}) {
     jwtSecret: TEST_JWT_SECRET,
   });
 
-  return { app, audit, flight, paid, lines };
+  return { client: await createHttpClient(t, app), audit, flight, paid, lines };
 }
 
 const REPORTS = (flightId: string) => [
@@ -124,20 +124,20 @@ const REPORTS = (flightId: string) => [
   `/api/admin/audit-logs?targetType=flight&targetId=${flightId}`,
 ];
 
-test("every report answers 401 without a token and 403 to a user (Decision 19)", async () => {
-  const { app, flight } = await createContext();
+test("every report answers 401 without a token and 403 to a user (Decision 19)", async (t) => {
+  const { client, flight } = await createContext(t);
   for (const path of REPORTS(flight.id)) {
-    assert.equal((await request(app).get(path)).status, 401, path);
-    const forbidden = await request(app).get(path).set(as(USER));
+    assert.equal((await client.get(path)).status, 401, path);
+    const forbidden = await client.get(path).set(as(USER));
     assert.equal(forbidden.status, 403, path);
     assert.equal(forbidden.body.error.code, "FORBIDDEN", path);
   }
 });
 
-test("GET manifest answers the flight, its seats per class and only the CONFIRMED passengers, with exactly four fields each", async () => {
-  const { app, flight, paid } = await createContext();
+test("GET manifest answers the flight, its seats per class and only the CONFIRMED passengers, with exactly four fields each", async (t) => {
+  const { client, flight, paid } = await createContext(t);
 
-  const response = await request(app).get(`/api/admin/flights/${flight.id}/manifest`).set(as(ADMIN));
+  const response = await client.get(`/api/admin/flights/${flight.id}/manifest`).set(as(ADMIN));
 
   assert.equal(response.status, 200);
   assert.deepEqual(Object.keys(response.body).sort(), ["classes", "flight", "heldBookings", "passengers"]);
@@ -162,10 +162,10 @@ test("GET manifest answers the flight, its seats per class and only the CONFIRME
   assert.ok(!JSON.stringify(response.body).includes("Pending Person"), "a HELD booking is counted, never named");
 });
 
-test("each manifest view is audited by the admin with the count and no name; the request's log lines name no passenger", async () => {
-  const { app, audit, flight, lines } = await createContext();
+test("each manifest view is audited by the admin with the count and no name; the request's log lines name no passenger", async (t) => {
+  const { client, audit, flight, lines } = await createContext(t);
 
-  await request(app).get(`/api/admin/flights/${flight.id}/manifest`).set(as(ADMIN));
+  await client.get(`/api/admin/flights/${flight.id}/manifest`).set(as(ADMIN));
 
   assert.deepEqual(
     audit.records.map(({ action, actor, target, requestId, metadata }) => ({ action, actor, target, requestId, metadata })),
@@ -186,18 +186,18 @@ test("each manifest view is audited by the admin with the count and no name; the
   }
 });
 
-test("GET manifest of an unknown or malformed flight id is 404 and audits nothing", async () => {
-  const { app, audit } = await createContext();
+test("GET manifest of an unknown or malformed flight id is 404 and audits nothing", async (t) => {
+  const { client, audit } = await createContext(t);
   for (const id of [crypto.randomUUID(), "not-a-uuid"]) {
-    const response = await request(app).get(`/api/admin/flights/${id}/manifest`).set(as(ADMIN));
+    const response = await client.get(`/api/admin/flights/${id}/manifest`).set(as(ADMIN));
     assert.equal(response.status, 404);
     assert.equal(response.body.error.code, "FLIGHT_NOT_FOUND");
   }
   assert.equal(audit.records.length, 0);
 });
 
-test("when the view cannot be audited, the manifest is not sent: 500 without a passenger in the body", async () => {
-  const { app, flight } = await createContext({
+test("when the view cannot be audited, the manifest is not sent: 500 without a passenger in the body", async (t) => {
+  const { client, flight } = await createContext(t, {
     auditRecorder: {
       async record() {
         throw new Error("audit store down");
@@ -205,17 +205,17 @@ test("when the view cannot be audited, the manifest is not sent: 500 without a p
     },
   });
 
-  const response = await request(app).get(`/api/admin/flights/${flight.id}/manifest`).set(as(ADMIN));
+  const response = await client.get(`/api/admin/flights/${flight.id}/manifest`).set(as(ADMIN));
 
   assert.equal(response.status, 500);
   assert.equal(response.body.error.code, "INTERNAL_SERVER_ERROR");
   assert.ok(!JSON.stringify(response.body).includes("Nguyen Thi Hoa"));
 });
 
-test("GET load factor answers each class with sold, held, available and the ratio; bad parameters are 422", async () => {
-  const { app, flight } = await createContext();
+test("GET load factor answers each class with sold, held, available and the ratio; bad parameters are 422", async (t) => {
+  const { client, flight } = await createContext(t);
 
-  const response = await request(app)
+  const response = await client
     .get("/api/admin/reports/load-factor?dateFrom=2027-02-01&dateTo=2027-02-01")
     .set(as(ADMIN));
 
@@ -227,35 +227,35 @@ test("GET load factor answers each class with sold, held, available and the rati
     { fareClass: "ECONOMY", total: 18, sold: 2, held: 1, available: 15, loadFactor: 0.1111 },
   ]);
 
-  const invalid = await request(app)
+  const invalid = await client
     .get("/api/admin/reports/load-factor?dateFrom=2027-02-01&dateTo=2027-03-05")
     .set(as(ADMIN));
   assert.equal(invalid.status, 422);
   assert.equal(invalid.body.error.details[0].code, "DATE_RANGE_TOO_LONG");
 });
 
-test("GET audit log needs a target or a range (422), pages with a cursor, and refuses a cursor of another filter (400)", async () => {
-  const { app, flight } = await createContext();
+test("GET audit log needs a target or a range (422), pages with a cursor, and refuses a cursor of another filter (400)", async (t) => {
+  const { client, flight } = await createContext(t);
   for (let index = 0; index < 3; index += 1) {
-    await request(app).get(`/api/admin/flights/${flight.id}/manifest`).set(as(ADMIN));
+    await client.get(`/api/admin/flights/${flight.id}/manifest`).set(as(ADMIN));
   }
 
-  const unfiltered = await request(app).get("/api/admin/audit-logs?action=FLIGHT_MANIFEST_VIEWED").set(as(ADMIN));
+  const unfiltered = await client.get("/api/admin/audit-logs?action=FLIGHT_MANIFEST_VIEWED").set(as(ADMIN));
   assert.equal(unfiltered.status, 422);
   assert.equal(unfiltered.body.error.details[0].code, "FILTER_REQUIRED");
 
   const path = `/api/admin/audit-logs?targetType=flight&targetId=${flight.id}&limit=2`;
-  const first = await request(app).get(path).set(as(ADMIN));
+  const first = await client.get(path).set(as(ADMIN));
   assert.equal(first.status, 200);
   assert.equal(first.body.items.length, 2);
   assert.equal(first.body.page.hasNextPage, true);
-  const second = await request(app)
+  const second = await client
     .get(`${path}&cursor=${first.body.page.nextCursor as string}`)
     .set(as(ADMIN));
   assert.equal(second.body.items.length, 1);
   assert.equal(second.body.page.nextCursor, null);
 
-  const foreign = await request(app)
+  const foreign = await client
     .get(`/api/admin/audit-logs?targetType=flight&targetId=${crypto.randomUUID()}&cursor=${first.body.page.nextCursor as string}`)
     .set(as(ADMIN));
   assert.equal(foreign.status, 400);
