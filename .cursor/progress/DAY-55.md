@@ -1,6 +1,6 @@
 # Day 55 — Maintenance before phase E
 
-Status: in progress. Steps 0, A, B and C completed. [R0 verification](../../docs/phase-e-plan.md#maintenance-before-e--separate-changes) is pending.
+Status: Steps 0, A, B and C completed. [R0 certified](evidence/day-55-r0.md) on `bcf8847`. The Day 55 documentation checkpoint is pending.
 
 ## Step 0 — Remeasure the API unit baseline
 
@@ -161,4 +161,14 @@ All API HTTP tests now use an [explicit IPv4 fixture](../../api/tests/fixtures/h
 with test-owned cleanup. Booking and flight each passed all 35 focused runs after the fix,
 with 45 and 79 tests per run respectively. See the [captured responses and controls](evidence/day-55-step-c-http.md).
 
-**Next:** Run the R0 certification matrix on the repaired revision.
+## Step 4 — Certify R0
+
+The API unit suite passed **30/30 consecutive runs**, with all **640** tests in each run.
+API integration passed **310/310** three times on `booking_test`, including the index recovery
+and rollback test. Flight notifier unit passed **20/20**, identity unit **12/12**, and identity
+integration **7/7** on `identity_test`. All configured source and test type checks passed.
+There were zero failures, cancellations, skips or timeouts in this matrix.
+
+The [certification record](evidence/day-55-r0.md) lists commands, counts, timing and repair-specific
+checks. The [unit CSV](evidence/day-55-r0-api-unit-runs.csv) preserves all 30 results.
+The historical flight hangs remain documented with their original cause unverified.
