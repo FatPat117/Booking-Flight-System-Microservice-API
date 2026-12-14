@@ -4,17 +4,23 @@ Learning project: grow a booking backend from a single Express API toward micros
 
 ## Roadmap
 
-Done so far: **A** foundations → messaging (Day 1–30), **B** Identity + Postgres (Day 31–42). Ahead:
+Done so far: **A** foundations → messaging (Day 1–30), **B** Identity + Postgres (Day 31–42),
+**D** booking domain (Day 43–53). Day 54 completed the retrospective and E plan. Ahead:
 
 | Phase | Focus |
 |---|---|
-| **D** | Complete booking domain inside `api` — airports, aircraft, schedules, seat maps and holds, multi-passenger bookings, payment, cancellations |
-| **E** | CQRS + Mediator + Vertical Slice + DI container |
+| **E** | Command/query handlers, local mediator, selective Vertical Slice, late tsyringe — safety reference first, no separate read store |
 | **F** | Split into Passenger / Flight / Booking services — REST + events, Saga, Inbox |
 | **G** | Observability — OpenTelemetry, Jaeger, Prometheus, Grafana |
 | **H** | Production-ready + portfolio — validation lib, OpenAPI, testcontainers, CI, rate limiting, deploy |
 
 Details, principles and why the order is what it is: [docs/roadmap.md](docs/roadmap.md) · [ADR-007](docs/adr/007-domain-before-advanced-patterns.md).
+
+The [phase E plan](docs/phase-e-plan.md) and [ADR-012 draft](docs/adr/012-behavior-preserving-refactor.md)
+describe future work, not implemented architecture. Day 54's 30 API unit runs had four simulator
+cancellations each and three additional booking assertion failures; those maintenance defects
+must be repaired before refactoring. API integration passed 309/309 once. Current evidence and
+next steps are in [.cursor/progress/CURRENT.md](.cursor/progress/CURRENT.md).
 
 ## Architecture
 
@@ -722,6 +728,8 @@ Import `postman/Booking-microservices.postman_collection.json` and `postman/Book
 
 ## Current limitations
 
+- Phase E is planned, not implemented: baseline unit defects and concurrent-index recovery/rollback
+  gaps remain open; see [the maintenance entry gate](docs/phase-e-plan.md#maintenance-before-e--separate-changes)
 - `owner_account_id` has no foreign key to Identity's accounts (different database by design) — deleting an account does not touch its bookings
 - Only the creation of a flight has an event; opening and cancelling are audited only (each cancelled booking has its own `booking-cancelled`)
 - A flight's live bookings stay live for up to one cascade interval (~30 s) after the flight is cancelled. Payment phase 1 refuses an already cancelled flight (Day 53), but a cancel committing while a payment is at the gateway still ends in a charge and a refund

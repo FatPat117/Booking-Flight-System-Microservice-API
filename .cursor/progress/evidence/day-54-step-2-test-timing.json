@@ -1,0 +1,41 @@
+{
+  "baseline_commit": "5195ea7",
+  "unit": {
+    "source": "day-54-step-0-unit-runs.csv",
+    "command": [
+      "npm",
+      "test",
+      "--workspace=@booking-flight-system/api"
+    ],
+    "runs": 30,
+    "green_runs": 0,
+    "tests_per_run": 640,
+    "runs_with_four_cancelled": 30,
+    "runs_with_assertion_failure": 3,
+    "minimum_wall_seconds": 4.091,
+    "median_wall_seconds": 5.11,
+    "maximum_wall_seconds": 9.109
+  },
+  "integration": {
+    "command": [
+      "npm",
+      "run",
+      "test:integration",
+      "--workspace=@booking-flight-system/api"
+    ],
+    "database": "booking_test",
+    "exit_code": 0,
+    "watchdog_timeout": false,
+    "wall_seconds": 124.043,
+    "totals": {
+      "tests": "309",
+      "pass": "309",
+      "fail": "0",
+      "cancelled": "0",
+      "skipped": "0",
+      "duration_ms": "123572.884"
+    },
+    "failed_lines": [],
+    "node_version": "v22.23.5"
+  }
+}

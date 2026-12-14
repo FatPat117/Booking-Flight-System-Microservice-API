@@ -455,3 +455,8 @@ Ordered by dependency first, then by risk: each step builds only on what earlier
 US-FLT-03 (reschedule) and US-BOOK-04 (find by reference) are Should items that slot into steps 3 and 5 if time allows.
 
 **Status after Day 53: phase D is complete.** Steps 1–10 are done. The Day 52 brief had called phase D complete with step 9; step 10 (admin reports) was done on Day 53 before the retrospective instead of moving into phase E, and it produced the read-side evidence the retrospective (Day 54) uses to judge CQRS and a mediator.
+
+**Day 54 hand-off:** the retrospective and [phase E plan](../phase-e-plan.md) add no business rules,
+states or endpoints. E preserves these contracts; baseline maintenance and golden/invariant checks
+must precede its structural changes. [ADR-012](../adr/012-behavior-preserving-refactor.md) is Proposed,
+not an implemented mediator or a change to this domain model.

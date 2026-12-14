@@ -4,8 +4,10 @@
 
 **Trả lời:** Hai tầng (ADR-005):
 - **Unit/HTTP** trên **fake in-memory** viết tay (không thư viện mock): logic nghiệp vụ, validation,
-  mapping HTTP. Nhanh, không cần hạ tầng. `npm test` — hiện 351 test.
-- **Integration** trên **Postgres thật**: transaction, constraint, migration, race. 122 test.
+  mapping HTTP. Nhanh, không cần hạ tầng. Census Day 54 có 640 test API, nhưng 30 lượt đo đều
+  có 4 test simulator bị hủy; không được gọi là bộ test xanh.
+- **Integration** trên **Postgres thật**: transaction, constraint, migration, race. Day 54 chạy
+  309/309 xanh một lượt trên `booking_test` (124,043 giây).
 
 Fake không mô phỏng rollback hay khoá — đó là hành vi của DB, chỉ test trên DB thật. **Không bao
 giờ test race trên fake** vì fake đơn luồng không thể fail.
@@ -130,3 +132,18 @@ Mỗi lần phá xong đều khôi phục file và so bằng `cmp`.
 
 Thêm một bài học về treo: race test có cổng chặn mà fail giữa chừng sẽ để transaction mở, khiến cả
 bộ test treo im lặng. Vì vậy cả bộ unit và integration đều có `--test-timeout`.
+
+### 17. Kiểm chứng refactor không đổi hành vi bằng gì? (Day 54)
+
+**Trả lời:** Sửa baseline trước (R0), rồi tạo golden HTTP/invariant/timing G0 trước mediator.
+Giữ status, body **theo byte** và header; cố định ID/đồng hồ từ dependency injection, không sort
+key JSON hoặc thay mọi UUID thành một giá trị. Payment replay phải có Postgres thật vì fake và
+deepEqual từng bỏ sót jsonb đổi thứ tự key. Golden, checker và timing harness mới được **lập kế hoạch**.
+
+Mỗi phần refactor phải qua đủ suites với count đối chiếu, bất biến/audit/outbox đúng, Postman đầy
+đủ hai lần, ngưỡng hiệu năng đã chốt và không đổi migration/schema. Hai bộ integration không được
+chạy cùng một database; luôn dọn gate/transaction trong cleanup dù assertion lỗi. Không tái hiện
+không đồng nghĩa đã sửa: 0/30 lần treo flights nhưng 0/30 lượt unit xanh là hai kết luận khác nhau.
+Lỗi hành vi chưa rõ sau 20 phút thì hoàn tác đúng increment, giữ bằng chứng và điều tra riêng.
+
+**Nguồn:** [hợp đồng kiểm chứng Day 54](../../../../.cursor/progress/DAY-54.md#step-4--safety-net-and-measurable-success-criteria).

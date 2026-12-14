@@ -20,6 +20,12 @@ promotes `alice@example.com`, then runs the collection with newman in two parts.
 the Day 48B hold past its deadline with psql (a hold lasts 15 minutes and that is not configurable).
 Expect about 4 minutes: the expiry, reconciliation and cascade jobs are waited for.
 
+Day 54's static inventory counts **206 request definitions**: 90 in the first part and 116 in
+the second. Setup's `pm.sendRequest` calls for airport paging add HTTP executions, so a Newman
+summary can show 91 + 116 (or more with extra pages). Full-run acceptance checks both parts and
+all selected folders with zero failures, not an execution counter forced to equal 206. No request
+or collection behavior changed on Day 54.
+
 **Why it runs again on the same database.** The first folder, **Setup — run data (Day 53)**, draws a
 run code (4 characters) and stores in the environment:
 

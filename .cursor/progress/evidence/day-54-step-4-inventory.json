@@ -1,0 +1,1144 @@
+{
+  "code_baseline": "5195ea7",
+  "postman": {
+    "collection_sha256": "07b8c87d567f0bd8a9fb7d3276b283f19cb3d20988461a42b08b7affab89c0c9",
+    "request_definitions": 206,
+    "folders": [
+      {
+        "folder": "Setup — run data (Day 53)",
+        "request_definitions": 15
+      },
+      {
+        "folder": "Health",
+        "request_definitions": 3
+      },
+      {
+        "folder": "JWT probe (Day 33–34)",
+        "request_definitions": 3
+      },
+      {
+        "folder": "Flights (Write)",
+        "request_definitions": 3
+      },
+      {
+        "folder": "Flights (Read)",
+        "request_definitions": 3
+      },
+      {
+        "folder": "Bookings",
+        "request_definitions": 7
+      },
+      {
+        "folder": "Day 44 — Booking ownership (BOLA)",
+        "request_definitions": 7
+      },
+      {
+        "folder": "Day 45 — Reference data (airports, aircraft)",
+        "request_definitions": 9
+      },
+      {
+        "folder": "Day 46 — Flight lifecycle",
+        "request_definitions": 10
+      },
+      {
+        "folder": "Day 47 — Seat inventory",
+        "request_definitions": 11
+      },
+      {
+        "folder": "Day 48A — Multi-passenger hold",
+        "request_definitions": 14
+      },
+      {
+        "folder": "Day 48B — Hold expiry (1 of 2: hold)",
+        "request_definitions": 5
+      },
+      {
+        "folder": "Day 48B — Hold expiry (2 of 2: after the deadline)",
+        "request_definitions": 7
+      },
+      {
+        "folder": "Day 49A — Fares",
+        "request_definitions": 8
+      },
+      {
+        "folder": "Day 49B — Payment",
+        "request_definitions": 13
+      },
+      {
+        "folder": "Day 49C — Payment failures",
+        "request_definitions": 8
+      },
+      {
+        "folder": "Day 50 — Cancellation and seat change",
+        "request_definitions": 11
+      },
+      {
+        "folder": "Day 51 — Flight search and details",
+        "request_definitions": 17
+      },
+      {
+        "folder": "Day 52 — Flight cancellation cascade",
+        "request_definitions": 15
+      },
+      {
+        "folder": "Day 53 — Admin reports",
+        "request_definitions": 16
+      },
+      {
+        "folder": "Day 29 — Correlation investigate",
+        "request_definitions": 3
+      },
+      {
+        "folder": "Identity (Day 31–34)",
+        "request_definitions": 11
+      },
+      {
+        "folder": "Examples (Errors)",
+        "request_definitions": 7
+      }
+    ],
+    "runner_parts": {
+      "before": {
+        "selected_folders": [
+          "Setup — run data (Day 53)",
+          "Health",
+          "JWT probe (Day 33–34)",
+          "Flights (Write)",
+          "Flights (Read)",
+          "Bookings",
+          "Day 44 — Booking ownership (BOLA)",
+          "Day 45 — Reference data (airports, aircraft)",
+          "Day 46 — Flight lifecycle",
+          "Day 47 — Seat inventory",
+          "Day 48A — Multi-passenger hold",
+          "Day 48B — Hold expiry (1 of 2: hold)"
+        ],
+        "defined_requests": 90
+      },
+      "after": {
+        "selected_folders": [
+          "Day 48B — Hold expiry (2 of 2: after the deadline)",
+          "Day 49A — Fares",
+          "Day 49B — Payment",
+          "Day 49C — Payment failures",
+          "Day 50 — Cancellation and seat change",
+          "Day 51 — Flight search and details",
+          "Day 52 — Flight cancellation cascade",
+          "Day 53 — Admin reports",
+          "Day 29 — Correlation investigate",
+          "Identity (Day 31–34)",
+          "Examples (Errors)"
+        ],
+        "defined_requests": 116
+      }
+    },
+    "extra_requests": "Setup uses pm.sendRequest for airport paging; actual HTTP count is data-dependent",
+    "request_manifest": [
+      {
+        "path": "Setup — run data (Day 53) / Run names, dates and airport codes (GET /ready)",
+        "method": "GET"
+      },
+      {
+        "path": "Setup — run data (Day 53) / Register alice (201, or 409 when an earlier run did)",
+        "method": "POST"
+      },
+      {
+        "path": "Setup — run data (Day 53) / Log in alice (sets accessToken)",
+        "method": "POST"
+      },
+      {
+        "path": "Setup — run data (Day 53) / Register bob (201, or 409 when an earlier run did)",
+        "method": "POST"
+      },
+      {
+        "path": "Setup — run data (Day 53) / Log in bob (sets userAccessToken)",
+        "method": "POST"
+      },
+      {
+        "path": "Setup — run data (Day 53) / Register carol (201, or 409 when an earlier run did)",
+        "method": "POST"
+      },
+      {
+        "path": "Setup — run data (Day 53) / Log in carol (sets userBAccessToken)",
+        "method": "POST"
+      },
+      {
+        "path": "Setup — run data (Day 53) / GET /api/whoami as alice (must be admin)",
+        "method": "GET"
+      },
+      {
+        "path": "Setup — run data (Day 53) / POST /api/airports (this run's origin, 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Setup — run data (Day 53) / POST /api/airports (this run's destination, 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Setup — run data (Day 53) / POST /api/aircraft (VN-A321's layout for this run, 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Setup — run data (Day 53) / POST /api/aircraft (VN-A323's layout for this run, 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Setup — run data (Day 53) / POST /api/aircraft (VN-A632's layout for this run, 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Setup — run data (Day 53) / POST /api/aircraft (VN-A588's layout for this run, 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Setup — run data (Day 53) / POST /api/aircraft (VN-B210's layout for this run, 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Health / GET /live",
+        "method": "GET"
+      },
+      {
+        "path": "Health / GET /health",
+        "method": "GET"
+      },
+      {
+        "path": "Health / GET /ready",
+        "method": "GET"
+      },
+      {
+        "path": "JWT probe (Day 33–34) / GET /api/whoami",
+        "method": "GET"
+      },
+      {
+        "path": "JWT probe (Day 33–34) / GET /api/whoami (missing token → 401)",
+        "method": "GET"
+      },
+      {
+        "path": "JWT probe (Day 33–34) / GET /api/whoami (invalid token → 401)",
+        "method": "GET"
+      },
+      {
+        "path": "Flights (Write) / POST /api/flights",
+        "method": "POST"
+      },
+      {
+        "path": "Flights (Write) / POST /api/flights (duplicate)",
+        "method": "POST"
+      },
+      {
+        "path": "Flights (Write) / POST /api/flights/:id/open",
+        "method": "POST"
+      },
+      {
+        "path": "Flights (Read) / GET /api/flights",
+        "method": "GET"
+      },
+      {
+        "path": "Flights (Read) / GET /api/flights/:id",
+        "method": "GET"
+      },
+      {
+        "path": "Flights (Read) / GET /api/flights/:id/seats",
+        "method": "GET"
+      },
+      {
+        "path": "Bookings / POST /api/flights/:flightId/bookings",
+        "method": "POST"
+      },
+      {
+        "path": "Bookings / POST /api/flights/:flightId/bookings (invalid body → 422)",
+        "method": "POST"
+      },
+      {
+        "path": "Bookings / POST /api/flights/:flightId/bookings (flight not found → 404)",
+        "method": "POST"
+      },
+      {
+        "path": "Bookings / GET /api/bookings (my bookings)",
+        "method": "GET"
+      },
+      {
+        "path": "Bookings / GET /api/bookings/:id",
+        "method": "GET"
+      },
+      {
+        "path": "Bookings / DELETE /api/bookings/:id",
+        "method": "DELETE"
+      },
+      {
+        "path": "Bookings / DELETE /api/bookings/:id (already cancelled → 409)",
+        "method": "DELETE"
+      },
+      {
+        "path": "Day 44 — Booking ownership (BOLA) / GET bob's booking as carol → 404",
+        "method": "GET"
+      },
+      {
+        "path": "Day 44 — Booking ownership (BOLA) / DELETE bob's booking as carol → 404",
+        "method": "DELETE"
+      },
+      {
+        "path": "Day 44 — Booking ownership (BOLA) / GET /api/bookings as carol → none of bob's",
+        "method": "GET"
+      },
+      {
+        "path": "Day 44 — Booking ownership (BOLA) / GET bob's booking as admin → 200",
+        "method": "GET"
+      },
+      {
+        "path": "Day 44 — Booking ownership (BOLA) / POST booking as admin → 403",
+        "method": "POST"
+      },
+      {
+        "path": "Day 44 — Booking ownership (BOLA) / DELETE booking as admin → 403",
+        "method": "DELETE"
+      },
+      {
+        "path": "Day 44 — Booking ownership (BOLA) / GET /api/bookings without token → 401",
+        "method": "GET"
+      },
+      {
+        "path": "Day 45 — Reference data (airports, aircraft) / POST /api/airports (cxr → CXR, 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 45 — Reference data (airports, aircraft) / POST /api/airports (same code → 409)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 45 — Reference data (airports, aircraft) / POST /api/airports (unknown time zone → 422)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 45 — Reference data (airports, aircraft) / POST /api/airports (user token → 403)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 45 — Reference data (airports, aircraft) / GET /api/airports (public)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 45 — Reference data (airports, aircraft) / POST /api/aircraft (two-class layout, 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 45 — Reference data (airports, aircraft) / POST /api/aircraft (overlapping cabins → 422 naming 12A)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 45 — Reference data (airports, aircraft) / POST /api/aircraft (a billion rows → 422)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 45 — Reference data (airports, aircraft) / GET /api/flights/not-a-uuid → 404",
+        "method": "GET"
+      },
+      {
+        "path": "Day 46 — Flight lifecycle / POST /api/flights (VN461 on VN-A323 → 201 SCHEDULED, 194 seats)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 46 — Flight lifecycle / POST /api/flights (same aircraft, departs 30 min after landing → 409)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 46 — Flight lifecycle / POST /api/flights (exactly 45 min after landing → 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 46 — Flight lifecycle / POST /api/flights (availableSeats in body → 422)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 46 — Flight lifecycle / POST /api/flights (unknown airports and aircraft → 422, all at once)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 46 — Flight lifecycle / POST /api/flights/:id/open (→ 200 OPEN)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 46 — Flight lifecycle / POST /api/flights/:id/open (again → 409 INVALID_FLIGHT_STATUS)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 46 — Flight lifecycle / POST /api/flights/:id/open (as bob → 403)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 46 — Flight lifecycle / POST booking on the open VN461 (bob → 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 46 — Flight lifecycle / POST booking on the SCHEDULED VN462 (bob → 409 SALES_CLOSED)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 47 — Seat inventory / POST /api/flights (VN471 on VN-A321 → 201, availableSeats 176)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 47 — Seat inventory / GET /api/flights/:id/seats (public → 200, all AVAILABLE, no booking fields)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 47 — Seat inventory / POST /api/flights/:id/open (→ 200 OPEN)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 47 — Seat inventory / POST booking on VN471 (bob → 201 with seat 1A)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 47 — Seat inventory / GET /api/flights/:id/seats (bob's seat → HELD)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 47 — Seat inventory / GET /api/flights/:id (availableSeats 175)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 47 — Seat inventory / DELETE /api/bookings/:id (bob → 200, releases the seat)",
+        "method": "DELETE"
+      },
+      {
+        "path": "Day 47 — Seat inventory / GET /api/flights/:id/seats (seat AVAILABLE again)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 47 — Seat inventory / GET /api/flights/:id (availableSeats back to 176)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 47 — Seat inventory / GET /api/bookings/:id (cancelled → seat null)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 47 — Seat inventory / GET /api/flights/not-a-uuid/seats → 404",
+        "method": "GET"
+      },
+      {
+        "path": "Day 48A — Multi-passenger hold / POST /api/flights (VN481 on VN-A321 → 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 48A — Multi-passenger hold / POST /api/flights/:id/open (→ 200 OPEN)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 48A — Multi-passenger hold / POST booking, 3 passengers, no seats named (bob → 201 HELD on 1A 1C 1D)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 48A — Multi-passenger hold / POST booking with chosen seats [12A, 12B] (bob → 201, paired in order)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 48A — Multi-passenger hold / POST booking [12C, 12B] (carol → 409 SEATS_UNAVAILABLE naming 12B only)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 48A — Multi-passenger hold / GET /api/flights/:id/seats (12A 12B HELD, 12C still AVAILABLE)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 48A — Multi-passenger hold / POST booking [99K] (carol → 422 UNKNOWN_SEAT)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 48A — Multi-passenger hold / POST booking with 10 passengers (bob → 422 INVALID_PASSENGER_COUNT)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 48A — Multi-passenger hold / POST booking mixing named and unnamed seats (bob → 422 MIXED_SEAT_SELECTION)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 48A — Multi-passenger hold / POST booking with the old passengerName body (bob → 422 UNSUPPORTED_FIELD)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 48A — Multi-passenger hold / GET /api/bookings/by-reference/:reference (bob → 200)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 48A — Multi-passenger hold / GET /api/bookings/by-reference/:reference (carol → 404)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 48A — Multi-passenger hold / DELETE the 3-passenger HELD booking (bob → 200)",
+        "method": "DELETE"
+      },
+      {
+        "path": "Day 48A — Multi-passenger hold / GET /api/flights/:id/seats (1A 1C 1D AVAILABLE again)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 48B — Hold expiry (1 of 2: hold) / POST /api/flights (VN482 on VN-A321 → 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 48B — Hold expiry (1 of 2: hold) / POST /api/flights/:id/open (→ 200 OPEN)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 48B — Hold expiry (1 of 2: hold) / POST booking [10C, 10D] (bob → 201 HELD for 15 minutes)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 48B — Hold expiry (1 of 2: hold) / GET /api/bookings/:id (bob → HELD: the deadline has not passed)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 48B — Hold expiry (1 of 2: hold) / GET /api/flights/:id/seats (10C 10D HELD)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 48B — Hold expiry (2 of 2: after the deadline) / GET /api/bookings (bob → newest booking reads EXPIRED, before or after the job)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 48B — Hold expiry (2 of 2: after the deadline) / GET /api/bookings/by-reference/:reference (bob → EXPIRED)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 48B — Hold expiry (2 of 2: after the deadline) / DELETE the lapsed hold (bob → 409 BOOKING_EXPIRED)",
+        "method": "DELETE"
+      },
+      {
+        "path": "Day 48B — Hold expiry (2 of 2: after the deadline) / DELETE the lapsed hold (carol → 404, not 409)",
+        "method": "DELETE"
+      },
+      {
+        "path": "Day 48B — Hold expiry (2 of 2: after the deadline) / GET /api/flights/:id/seats after 65 s (10C 10D AVAILABLE: the job ran)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 48B — Hold expiry (2 of 2: after the deadline) / POST booking [10C, 10D] (carol → 201 HELD on the released seats)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 48B — Hold expiry (2 of 2: after the deadline) / DELETE the expired booking again (bob → still 409 BOOKING_EXPIRED)",
+        "method": "DELETE"
+      },
+      {
+        "path": "Day 49A — Fares / POST /api/flights without the BUSINESS fare (VN-A321 → 422 MISSING_FARE)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49A — Fares / POST /api/flights with a BUSINESS fare on an economy-only aircraft (VN-B210 → 422 FARE_CLASS_NOT_ON_AIRCRAFT)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49A — Fares / POST /api/flights with the old priceInCents + currency body (→ 422 UNSUPPORTED_FIELD)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49A — Fares / POST /api/flights (VN491 on VN-A321, both fares → 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49A — Fares / POST /api/flights/:id/open (→ 200 OPEN)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49A — Fares / GET /api/flights/:id/seats (fares once at the top; 1A BUSINESS, 3A ECONOMY)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 49A — Fares / POST booking [1A, 3A] (bob → 201, 4 200 000 + 1 500 000 = 5 700 000)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49A — Fares / GET /api/bookings/:id (bob → 200, the same prices and total)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 49B — Payment / POST /api/flights (VN493 on VN-B210, economy only → 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49B — Payment / POST /api/flights/:id/open (→ 200)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49B — Payment / POST /api/flights/:flightId/bookings as bob (2 passengers → 201 HELD, total 3 000 000)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49B — Payment / POST payments without Idempotency-Key (→ 422 IDEMPOTENCY_KEY_REQUIRED)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49B — Payment / POST payments with an amount other than the total (→ 422 PAYMENT_AMOUNT_MISMATCH, key not kept)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49B — Payment / POST payments as carol (another account → 404 BOOKING_NOT_FOUND)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49B — Payment / POST payments as alice (admin → 403)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49B — Payment / POST payments with tok_decline (→ 402 PAYMENT_DECLINED, booking stays HELD)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49B — Payment / POST payments with tok_success and a new key (→ 201 SUCCEEDED, booking CONFIRMED)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49B — Payment / POST payments again, same key and body (→ the identical 201, Idempotent-Replayed: true)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49B — Payment / POST payments, same key, different body (→ 422 IDEMPOTENCY_KEY_REUSED)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49B — Payment / POST payments with a third key on the CONFIRMED booking (→ 409 BOOKING_NOT_PAYABLE)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49B — Payment / GET /api/flights/:id/seats (the paid seats are BOOKED)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 49C — Payment failures / POST /api/flights (VN496 on VN-B210, economy only → 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49C — Payment failures / POST /api/flights/:id/open (→ 200)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49C — Payment failures / POST /api/flights/:flightId/bookings as bob (2 passengers → 201 HELD, total 3 000 000)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49C — Payment failures / POST payments with tok_lost_response (→ 202 PROCESSING after the gateway timeout, not FAILED)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49C — Payment failures / POST payments again, same key, before reconciliation (→ 409 IDEMPOTENCY_KEY_IN_PROGRESS, no second charge)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49C — Payment failures / GET /api/bookings/:id (still HELD while the payment is PROCESSING)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 49C — Payment failures / POST payments, same key, after reconciliation (waits 75 s → the final 201, replayed)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 49C — Payment failures / GET /api/bookings/:id (CONFIRMED)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 50 — Cancellation and seat change / POST /api/flights (VN501 on VN-A321, two classes → 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 50 — Cancellation and seat change / POST /api/flights/:id/open (→ 200)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 50 — Cancellation and seat change / POST /api/flights/:flightId/bookings as bob (10A → 201 HELD)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 50 — Cancellation and seat change / POST payments (tok_success → 201 CONFIRMED)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 50 — Cancellation and seat change / PUT passengers/1/seat 10A → 10C (same class → 200, price unchanged)",
+        "method": "PUT"
+      },
+      {
+        "path": "Day 50 — Cancellation and seat change / PUT the same seat again (→ the same 200, nothing written)",
+        "method": "PUT"
+      },
+      {
+        "path": "Day 50 — Cancellation and seat change / PUT seat 1A (BUSINESS → 409 FARE_CLASS_MISMATCH)",
+        "method": "PUT"
+      },
+      {
+        "path": "Day 50 — Cancellation and seat change / PUT seat as carol (not her booking → 404)",
+        "method": "PUT"
+      },
+      {
+        "path": "Day 50 — Cancellation and seat change / GET seat map (10A AVAILABLE, 10C BOOKED)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 50 — Cancellation and seat change / DELETE the paid booking (→ 200 CANCELLED, refund REFUND_PENDING)",
+        "method": "DELETE"
+      },
+      {
+        "path": "Day 50 — Cancellation and seat change / DELETE again (→ 409 BOOKING_ALREADY_CANCELLED)",
+        "method": "DELETE"
+      },
+      {
+        "path": "Day 51 — Flight search and details / POST /api/flights (VN511 on VN-A321, 06:00 local on 12 Jan = 23:00 UTC on the 11th → 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 51 — Flight search and details / POST /api/flights/:id/open (VN511 → 200)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 51 — Flight search and details / POST /api/flights (VN512 on VN-A588, economy only, 10:00 on 12 Jan → 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 51 — Flight search and details / POST /api/flights/:id/open (VN512 → 200)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 51 — Flight search and details / POST /api/flights (VN513 on VN-A632, 23:30 on 13 Jan, lands 01:30 on the 14th → 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 51 — Flight search and details / POST /api/flights/:id/open (VN513 → 200)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 51 — Flight search and details / POST /api/flights (VN514 on VN-A323, left SCHEDULED → 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 51 — Flight search and details / GET /api/flights/search (12–13 Jan, 2 passengers, no token → 200, local dates, SCHEDULED left out)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 51 — Flight search and details / GET /api/flights/search?sort=price (→ 200, lowest fares never decrease)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 51 — Flight search and details / GET /api/flights/search?limit=1 (→ 200 with nextCursor)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 51 — Flight search and details / GET /api/flights/search?limit=1&cursor (→ 200, the next flight)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 51 — Flight search and details / GET /api/flights/search with the cursor and 3 passengers (another search → 400 INVALID_CURSOR)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 51 — Flight search and details / GET /api/flights/search over 8 days with 10 passengers (→ 422)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 51 — Flight search and details / GET /api/flights/:id (VN511 → 200, availability per class and local times)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 51 — Flight search and details / POST booking without seats and without fareClass (bob → 422 MISSING_FIELD)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 51 — Flight search and details / POST booking BUSINESS on the economy-only VN512 (bob → 422 FARE_CLASS_NOT_ON_AIRCRAFT)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 51 — Flight search and details / POST booking 2 × ECONOMY on VN511 (bob → 201, both seats economy)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 52 — Flight cancellation cascade / POST /api/flights (VN522 on VN-A588, 180 seats → 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 52 — Flight cancellation cascade / POST /api/flights/:id/open (→ 200 OPEN)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 52 — Flight cancellation cascade / POST bookings, seat 11A, left HELD (→ 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 52 — Flight cancellation cascade / POST bookings, seat 11B, to be paid (→ 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 52 — Flight cancellation cascade / POST payments for 11B (tok_success → 201, CONFIRMED)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 52 — Flight cancellation cascade / POST /api/flights/:id/cancel as a user (→ 403)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 52 — Flight cancellation cascade / POST /api/flights/:id/cancel (→ 200, only the flight changes, 2 bookings remain)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 52 — Flight cancellation cascade / POST /api/flights/:id/cancel again (→ 200, idempotent)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 52 — Flight cancellation cascade / GET /api/flights/:id (→ CANCELLED)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 52 — Flight cancellation cascade / GET /api/flights/search on 16 Feb (→ VN522 not listed)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 52 — Flight cancellation cascade / POST bookings on the cancelled flight (→ 409 SALES_CLOSED)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 52 — Flight cancellation cascade / GET the paid booking after the cascade (waits 32 s → CANCELLED, AIRLINE)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 52 — Flight cancellation cascade / GET the held booking (→ CANCELLED, AIRLINE)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 52 — Flight cancellation cascade / GET /api/flights/:id/seats (→ no seat HELD or BOOKED)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 52 — Flight cancellation cascade / POST /api/flights/:id/cancel once more (→ 200, 0 bookings remain)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 53 — Admin reports / POST /api/flights (VN531 on this run's A588 copy, 14:00 local → 201)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 53 — Admin reports / POST /api/flights/:id/open (→ 200)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 53 — Admin reports / POST booking [5A, 5B] (bob → 201 HELD)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 53 — Admin reports / POST payments for 5A + 5B (bob → 201 CONFIRMED)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 53 — Admin reports / POST booking [6C] (bob → 201 HELD, not paid)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 53 — Admin reports / GET manifest (bob → 403)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 53 — Admin reports / GET manifest (admin → 200: only CONFIRMED passengers, four fields each, the hold counted)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 53 — Admin reports / GET manifest of an unknown flight (admin → 404)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 53 — Admin reports / GET load factor for the flight's local date (admin → 200)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 53 — Admin reports / GET load factor over 32 days (admin → 422)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 53 — Admin reports / GET audit logs with neither target nor range (admin → 422)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 53 — Admin reports / GET audit logs: the manifest view (admin → 1 entry, a count, no name)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 53 — Admin reports / GET audit logs of the paid booking, 1 per page (admin → newest first, a cursor)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 53 — Admin reports / GET the next page with the cursor (admin → BOOKING_CREATED, the last)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 53 — Admin reports / GET the cursor with another filter (admin → 400)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 53 — Admin reports / GET audit logs without a token (→ 401)",
+        "method": "GET"
+      },
+      {
+        "path": "Day 29 — Correlation investigate / 1) Create flight (correlation probe)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 29 — Correlation investigate / 1b) Open flight (correlation probe)",
+        "method": "POST"
+      },
+      {
+        "path": "Day 29 — Correlation investigate / 2) Create booking (same correlation probe)",
+        "method": "POST"
+      },
+      {
+        "path": "Identity (Day 31–34) / GET /live (identity)",
+        "method": "GET"
+      },
+      {
+        "path": "Identity (Day 31–34) / POST /api/identity/register",
+        "method": "POST"
+      },
+      {
+        "path": "Identity (Day 31–34) / POST /api/identity/register (duplicate → 409)",
+        "method": "POST"
+      },
+      {
+        "path": "Identity (Day 31–34) / POST /api/identity/login",
+        "method": "POST"
+      },
+      {
+        "path": "Identity (Day 31–34) / POST /api/identity/login (wrong password → 401)",
+        "method": "POST"
+      },
+      {
+        "path": "Identity (Day 31–34) / POST /api/identity/login (unknown email → 401)",
+        "method": "POST"
+      },
+      {
+        "path": "Identity (Day 31–34) / POST /api/identity/register (invalid body → 422)",
+        "method": "POST"
+      },
+      {
+        "path": "Identity (Day 31–34) / POST /api/identity/register (regular user: bob)",
+        "method": "POST"
+      },
+      {
+        "path": "Identity (Day 31–34) / POST /api/identity/login (regular user: bob)",
+        "method": "POST"
+      },
+      {
+        "path": "Identity (Day 31–34) / POST /api/identity/register (second user: carol)",
+        "method": "POST"
+      },
+      {
+        "path": "Identity (Day 31–34) / POST /api/identity/login (second user: carol)",
+        "method": "POST"
+      },
+      {
+        "path": "Examples (Errors) / POST /api/flights (missing auth → 401)",
+        "method": "POST"
+      },
+      {
+        "path": "Examples (Errors) / POST /api/flights (non-admin token → 403)",
+        "method": "POST"
+      },
+      {
+        "path": "Examples (Errors) / POST /api/flights (invalid body → 422)",
+        "method": "POST"
+      },
+      {
+        "path": "Examples (Errors) / GET /api/flights (invalid page → 422)",
+        "method": "GET"
+      },
+      {
+        "path": "Examples (Errors) / DELETE /api/bookings/missing → 404",
+        "method": "DELETE"
+      },
+      {
+        "path": "Examples (Errors) / GET /api/flights/missing → 404",
+        "method": "GET"
+      },
+      {
+        "path": "Examples (Errors) / GET /unknown-route → 404",
+        "method": "GET"
+      }
+    ]
+  },
+  "invariant_name_inventory": {
+    "method": "files matching *race*.test.ts or *snapshot*.test.ts; symbol mentions only, not per-test coverage or an exhaustive concurrency inventory",
+    "files": [
+      {
+        "file": "api/tests/integration/flight-schedule-race.postgres.integration.test.ts",
+        "mentions_global_checker": false,
+        "mentions_violation_finder": false
+      },
+      {
+        "file": "api/tests/integration/postgres-admin-reports-snapshot.integration.test.ts",
+        "mentions_global_checker": false,
+        "mentions_violation_finder": false
+      },
+      {
+        "file": "api/tests/integration/postgres-booking-expiry-race.integration.test.ts",
+        "mentions_global_checker": true,
+        "mentions_violation_finder": false
+      },
+      {
+        "file": "api/tests/integration/postgres-booking-hold-race.integration.test.ts",
+        "mentions_global_checker": false,
+        "mentions_violation_finder": false
+      },
+      {
+        "file": "api/tests/integration/postgres-booking-race.integration.test.ts",
+        "mentions_global_checker": false,
+        "mentions_violation_finder": false
+      },
+      {
+        "file": "api/tests/integration/postgres-fare-snapshot.integration.test.ts",
+        "mentions_global_checker": false,
+        "mentions_violation_finder": false
+      },
+      {
+        "file": "api/tests/integration/postgres-flight-cancellation-race.integration.test.ts",
+        "mentions_global_checker": true,
+        "mentions_violation_finder": false
+      },
+      {
+        "file": "api/tests/integration/postgres-payment-race.integration.test.ts",
+        "mentions_global_checker": true,
+        "mentions_violation_finder": false
+      },
+      {
+        "file": "api/tests/integration/postgres-seat-change-race.integration.test.ts",
+        "mentions_global_checker": true,
+        "mentions_violation_finder": true
+      },
+      {
+        "file": "api/tests/integration/postgres-snapshot-audit.integration.test.ts",
+        "mentions_global_checker": true,
+        "mentions_violation_finder": true
+      }
+    ]
+  },
+  "migration_files": [
+    {
+      "path": "api/src/postgres/migrations/1790424994000-CreateFlights.ts",
+      "sha256": "7ef65060703f31a18a1531b1118dc79d145298234070b538d0e02abc285dc3ac"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790428672000-CreateOutbox.ts",
+      "sha256": "e058efca1c5b6fac1e2232625a5a0dc0fa276f1e5269dbd31f6e4a3cecc3f5be"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790432350000-CreateAuditLogs.ts",
+      "sha256": "14b6f80724f8bc692382b4a6fdf0f3aab7d62c9b9b62968cdb849fdf745dda1d"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790436000000-CreateBookings.ts",
+      "sha256": "30f6d85a688e19db33d0ecdcba3ff45183ece68ae01a99dd504cff87a7096113"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790440000000-AddBookingOwner.ts",
+      "sha256": "688d6d85b482a3d6200dd7a1262eccb4766330c37f882c5d575a60abe0cb4fdf"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790443600000-RequireBookingOwner.ts",
+      "sha256": "8abd6d269c8a6d4984be27e08b38250977aaed8b1eef8cce1bba7db58c44249e"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790447200000-CreateAirportsAndAircraft.ts",
+      "sha256": "3a7c2ae681a0edcf7df9371aba7b57e0f4682dc621a4c8cd8a3fb48980e92f66"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790450800000-ExpandFlightReferences.ts",
+      "sha256": "c6d008aa1203d9baaac5f2a4d50197505a58e861c65fe922a5a3be4e6c49f99f"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790454400000-BackfillFlightReferences.ts",
+      "sha256": "919417f6597e042a8589453bca981eba36deaaa98a21f8134e1d6ebaf7df7880"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790458000000-ContractFlightReferences.ts",
+      "sha256": "a8d42b423739237f39a15133ec82bd406947320767badb5d4f266a60ce216db0"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790461600000-AddAircraftScheduleExclusion.ts",
+      "sha256": "d23b82a39d32cff82861e3227bbb503c9f3bfc399825dc751dab6816b6f40bff"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790465200000-CreateFlightSeats.ts",
+      "sha256": "0851d3415ba110486a986bfa3648cae289c99217ad1f84c71c4aad5ddac5631a"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790468800000-BackfillFlightSeats.ts",
+      "sha256": "57ffb4f6119e825eb6d20d206651ca6eacbe89a8eeea35e043832c93c5c1a74f"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790472400000-ContractFlightSeats.ts",
+      "sha256": "67d99816cab36c14a52eb873ac58c8fd30da160bc14d53c5aa6e009de554dd50"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790476000000-MoveBookingsToLifecycle.ts",
+      "sha256": "194b5acb867e8e50bac89c0828e2ea7d4700d9972a98ce55861b2a4a29a9c077"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790479600000-AddBookingReference.ts",
+      "sha256": "61254729f8042991df087f21852a0ef5f96e70354aebf60156eb1c8f93ea0270"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790483200000-CreateBookingPassengers.ts",
+      "sha256": "07928fbe8ceee95b1b8f0158fa3786ae76c44f9094998e23580175ec195953b1"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790486800000-ContractBookingPassengers.ts",
+      "sha256": "992d6131a2bf238e41f723ca13b26ee3d3217085dce7aed152c8b724c8be3860"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790490400000-AllowHeldSeats.ts",
+      "sha256": "874a380a33bde8b47cbbfaa8aeae2d0ba3f98013e0d9868afc610f51c13f40ef"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790494000000-AddBookingHoldExpiryIndex.ts",
+      "sha256": "c4172fd8f36f0bb48cee334fcbc286481ba3b11b719338ea89844c0a67057a9d"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790497600000-CreateFlightFares.ts",
+      "sha256": "79c14abcbac6c818c1cc8ef990cfa669f437f1117067e7a32d28ad303ecd3156"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790501200000-BackfillFlightFares.ts",
+      "sha256": "aa2c571e84c5b7e1c9c43b971685dfe92de5c16e26b42c7092362d434538f6c7"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790504800000-ContractFlightFares.ts",
+      "sha256": "d40bdc11bdad8108088b8c123d45651244ccb2f041d7494a3711beff69117ca5"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790508400000-AddPassengerFareSnapshot.ts",
+      "sha256": "b8a658cc6f73be49e2f68dbf5a130ba0118c0e1a065f87aa71e0eb51eb6bd14e"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790512000000-CreatePayments.ts",
+      "sha256": "a6f78bd704b5191880659f2f7e99eea084c4fd8a9bbf8e8340d417dcb202f0a1"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790515600000-CreateIdempotencyKeys.ts",
+      "sha256": "edef1ce3fc070a097028da27b949fdadbf002f5bb0850bab28b7d613b970e709"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790519200000-AddPaymentReconciliation.ts",
+      "sha256": "f00b8f7674d9333860e16f22630e3398c850863091dc765c0e0694c872070ee4"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790522800000-AddFlightSearchIndex.ts",
+      "sha256": "8210220b62b6f40f2dbf0188f278074ba09246c120d5479a4a2c6be6e15daa75"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790526400000-AddBookingCancellationReason.ts",
+      "sha256": "d279ff978ce0e55865f0d57f4969124de4bb9000840d61daaca95fb648c0dd33"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790530000000-AddFlightCascadeCompletedAt.ts",
+      "sha256": "1ed2dbb0e025f6af703d4cc0671a5d88a0f2c66153ab0ab156caa3b6b75b656e"
+    },
+    {
+      "path": "api/src/postgres/migrations/1790533600000-AddReportIndexes.ts",
+      "sha256": "4cfdf4232133b36f0e72bd71d5562bc768ad34338a4dd9bbd37e17157b3e934a"
+    }
+  ]
+}

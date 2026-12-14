@@ -1,0 +1,15 @@
+day,commit,directory_count,directories,root_file_count,root_files,scope_count_with_root_bucket,src_files
+44,6ffc6619e21e93e3ff564e0665a28f4f2969ce45,6,audit;auth;bookings;bootstrap;flights;postgres,4,app.ts;index.ts;pagination.ts;types.ts,7,20
+45,93764093c9e81b3e5d368a57c6f96fcf988eb0b0,8,aircraft;airports;audit;auth;bookings;bootstrap;flights;postgres,3,app.ts;index.ts;validation.ts,9,28
+46,b993cdb6c32a4672d3493181d872977998bf8eda,7,aircraft;airports;audit;bookings;bootstrap;flights;postgres,3,app.ts;index.ts;types.ts,8,29
+47,12655db93acbf73389c19175f23b10548a32aaab,4,bookings;bootstrap;flights;postgres,3,app.ts;index.ts;types.ts,5,18
+48A,89b76d88857679a871912c85aaf6eddb03c752a7,4,bookings;bootstrap;flights;postgres,2,app.ts;index.ts,5,19
+48A–48B docs,f85a428a0a93a331c100971eebfcf6da8a6ca496,0,,0,,0,0
+48B,f257db933f5178dcba44c9ffa35cc1faa06b7608,5,audit;bookings;bootstrap;jobs;postgres,1,app.ts,6,16
+49A,a007d5b313e7b44d8b4cbc755eef67a30eec4d57,5,aircraft;bookings;flights;money;postgres,1,types.ts,6,19
+49B,9518fd4b96fa62e4f65525a2c46bf6afdd44ac07,6,audit;bookings;bootstrap;idempotency;payments;postgres,3,app.ts;config.ts;index.ts,7,20
+49C,824f19b7981aab8dab91798c329e8952ad855575,6,audit;bootstrap;idempotency;jobs;payments;postgres,2,app.ts;config.ts,7,20
+50,1185efd769dcb985de5d9a048c11e84add6fd327,4,audit;bookings;bootstrap;payments,3,app.ts;config.ts;index.ts,5,15
+51,bfde5ba1946745952d6a8c7c591ff6a803c59bff,5,bookings;bootstrap;flights;payments;postgres,2,app.ts;index.ts,6,20
+52,2cc10afabf1fbae315c54937b10610c00cd7d46b,6,audit;bookings;bootstrap;flights;jobs;postgres,2,app.ts;index.ts,7,17
+53,5195ea73f368849a067d8f783b4f6e73e377878c,8,audit;bookings;bootstrap;flights;jobs;payments;postgres;reports,2,app.ts;index.ts,9,24

@@ -1,0 +1,529 @@
+{
+  "file": "api/src/bootstrap/application.ts",
+  "physical_lines": 521,
+  "nonblank_lines": 496,
+  "createApplication_lines": 334,
+  "create_factory_call_sites": 47,
+  "publisher_connector_call_sites": 1,
+  "explicit_scheduler_registrations": 6,
+  "object_dependency_properties": 165,
+  "repeated_dependency_properties": {
+    "getCurrentTime": 21,
+    "transactionRunner": 14,
+    "auditRecorder": 13,
+    "generateAuditId": 13,
+    "getRequestId": 12,
+    "bookingRepository": 12,
+    "logger": 9,
+    "outboxRepository": 8,
+    "flightRepository": 7,
+    "generateOutboxId": 7,
+    "intervalMs": 6,
+    "generateId": 4,
+    "paymentRepository": 4,
+    "airportRepository": 3,
+    "idempotencyRepository": 3,
+    "batchSize": 3,
+    "maxBatches": 3,
+    "adminReports": 3,
+    "aircraftRepository": 2,
+    "paymentGateway": 2,
+    "flightSearch": 2
+  },
+  "calls": [
+    {
+      "name": "createConsoleLogger",
+      "line": 192,
+      "property_count": 0,
+      "dependencies": []
+    },
+    {
+      "name": "createBookingDataSource",
+      "line": 209,
+      "property_count": 0,
+      "dependencies": []
+    },
+    {
+      "name": "createPostgresFlightRepository",
+      "line": 217,
+      "property_count": 0,
+      "dependencies": []
+    },
+    {
+      "name": "createPostgresBookingRepository",
+      "line": 218,
+      "property_count": 0,
+      "dependencies": []
+    },
+    {
+      "name": "createPostgresAirportRepository",
+      "line": 219,
+      "property_count": 0,
+      "dependencies": []
+    },
+    {
+      "name": "createPostgresAircraftRepository",
+      "line": 220,
+      "property_count": 0,
+      "dependencies": []
+    },
+    {
+      "name": "createPostgresAuditRecorder",
+      "line": 221,
+      "property_count": 0,
+      "dependencies": []
+    },
+    {
+      "name": "createPostgresOutboxRepository",
+      "line": 222,
+      "property_count": 0,
+      "dependencies": []
+    },
+    {
+      "name": "createPostgresPaymentRepository",
+      "line": 223,
+      "property_count": 0,
+      "dependencies": []
+    },
+    {
+      "name": "createPostgresIdempotencyRepository",
+      "line": 224,
+      "property_count": 0,
+      "dependencies": []
+    },
+    {
+      "name": "createSimulatedPaymentGateway",
+      "line": 225,
+      "property_count": 2,
+      "dependencies": [
+        "delayMs",
+        "timeoutMs"
+      ]
+    },
+    {
+      "name": "createPostgresTransactionRunner",
+      "line": 229,
+      "property_count": 0,
+      "dependencies": []
+    },
+    {
+      "name": "createPostgresHealthChecks",
+      "line": 230,
+      "property_count": 0,
+      "dependencies": []
+    },
+    {
+      "name": "connectPublisherWithRetry",
+      "line": 234,
+      "property_count": 2,
+      "dependencies": [
+        "connectionUrl",
+        "logger"
+      ]
+    },
+    {
+      "name": "createCreateFlight",
+      "line": 239,
+      "property_count": 11,
+      "dependencies": [
+        "flightRepository",
+        "airportRepository",
+        "aircraftRepository",
+        "auditRecorder",
+        "outboxRepository",
+        "transactionRunner",
+        "generateId",
+        "generateAuditId",
+        "generateOutboxId",
+        "getRequestId",
+        "getCurrentTime"
+      ]
+    },
+    {
+      "name": "createOpenFlight",
+      "line": 253,
+      "property_count": 6,
+      "dependencies": [
+        "flightRepository",
+        "auditRecorder",
+        "transactionRunner",
+        "generateAuditId",
+        "getRequestId",
+        "getCurrentTime"
+      ]
+    },
+    {
+      "name": "createCancelFlight",
+      "line": 262,
+      "property_count": 7,
+      "dependencies": [
+        "flightRepository",
+        "bookingRepository",
+        "auditRecorder",
+        "transactionRunner",
+        "generateAuditId",
+        "getRequestId",
+        "getCurrentTime"
+      ]
+    },
+    {
+      "name": "createCreateBooking",
+      "line": 272,
+      "property_count": 10,
+      "dependencies": [
+        "bookingRepository",
+        "auditRecorder",
+        "outboxRepository",
+        "transactionRunner",
+        "generateId",
+        "generateReference",
+        "generateAuditId",
+        "generateOutboxId",
+        "getRequestId",
+        "getCurrentTime"
+      ]
+    },
+    {
+      "name": "createCancelBooking",
+      "line": 285,
+      "property_count": 9,
+      "dependencies": [
+        "bookingRepository",
+        "paymentRepository",
+        "auditRecorder",
+        "outboxRepository",
+        "transactionRunner",
+        "generateAuditId",
+        "generateOutboxId",
+        "getRequestId",
+        "getCurrentTime"
+      ]
+    },
+    {
+      "name": "createChangeSeat",
+      "line": 297,
+      "property_count": 6,
+      "dependencies": [
+        "bookingRepository",
+        "auditRecorder",
+        "transactionRunner",
+        "generateAuditId",
+        "getRequestId",
+        "getCurrentTime"
+      ]
+    },
+    {
+      "name": "createPayForBooking",
+      "line": 306,
+      "property_count": 15,
+      "dependencies": [
+        "bookingRepository",
+        "flightRepository",
+        "paymentRepository",
+        "idempotencyRepository",
+        "paymentGateway",
+        "auditRecorder",
+        "outboxRepository",
+        "transactionRunner",
+        "logger",
+        "generatePaymentId",
+        "generateAuditId",
+        "generateOutboxId",
+        "getRequestId",
+        "getCurrentTime",
+        "reconcileAfterMs"
+      ]
+    },
+    {
+      "name": "createReconcilePayments",
+      "line": 324,
+      "property_count": 15,
+      "dependencies": [
+        "bookingRepository",
+        "paymentRepository",
+        "idempotencyRepository",
+        "paymentGateway",
+        "auditRecorder",
+        "outboxRepository",
+        "transactionRunner",
+        "logger",
+        "generateAuditId",
+        "generateOutboxId",
+        "getRequestId",
+        "getCurrentTime",
+        "leaseMs",
+        "batchSize",
+        "maxBatches"
+      ]
+    },
+    {
+      "name": "createCleanupIdempotencyKeys",
+      "line": 342,
+      "property_count": 5,
+      "dependencies": [
+        "idempotencyRepository",
+        "transactionRunner",
+        "getCurrentTime",
+        "batchSize",
+        "maxBatches"
+      ]
+    },
+    {
+      "name": "createCascadeFlightCancellations",
+      "line": 350,
+      "property_count": 5,
+      "dependencies": [
+        "bookingRepository",
+        "transactionRunner",
+        "cancelBookingInTransaction",
+        "getCurrentTime",
+        "maxPerRun"
+      ]
+    },
+    {
+      "name": "createCancelBookingInTransaction",
+      "line": 353,
+      "property_count": 7,
+      "dependencies": [
+        "bookingRepository",
+        "paymentRepository",
+        "auditRecorder",
+        "outboxRepository",
+        "generateAuditId",
+        "generateOutboxId",
+        "getRequestId"
+      ]
+    },
+    {
+      "name": "createExpireHolds",
+      "line": 366,
+      "property_count": 9,
+      "dependencies": [
+        "bookingRepository",
+        "auditRecorder",
+        "outboxRepository",
+        "transactionRunner",
+        "generateAuditId",
+        "generateOutboxId",
+        "getCurrentTime",
+        "batchSize",
+        "maxBatches"
+      ]
+    },
+    {
+      "name": "createGetBooking",
+      "line": 378,
+      "property_count": 2,
+      "dependencies": [
+        "bookingRepository",
+        "getCurrentTime"
+      ]
+    },
+    {
+      "name": "createGetBookingByReference",
+      "line": 382,
+      "property_count": 2,
+      "dependencies": [
+        "bookingRepository",
+        "getCurrentTime"
+      ]
+    },
+    {
+      "name": "createListBookings",
+      "line": 386,
+      "property_count": 2,
+      "dependencies": [
+        "bookingRepository",
+        "getCurrentTime"
+      ]
+    },
+    {
+      "name": "createPostgresFlightSearch",
+      "line": 391,
+      "property_count": 0,
+      "dependencies": []
+    },
+    {
+      "name": "createGetFlight",
+      "line": 392,
+      "property_count": 2,
+      "dependencies": [
+        "flightSearch",
+        "getCurrentTime"
+      ]
+    },
+    {
+      "name": "createGetFlightSeatMap",
+      "line": 396,
+      "property_count": 1,
+      "dependencies": [
+        "flightRepository"
+      ]
+    },
+    {
+      "name": "createListFlights",
+      "line": 397,
+      "property_count": 2,
+      "dependencies": [
+        "flightRepository",
+        "getCurrentTime"
+      ]
+    },
+    {
+      "name": "createSearchFlights",
+      "line": 401,
+      "property_count": 2,
+      "dependencies": [
+        "flightSearch",
+        "getCurrentTime"
+      ]
+    },
+    {
+      "name": "createPostgresAdminReports",
+      "line": 407,
+      "property_count": 0,
+      "dependencies": []
+    },
+    {
+      "name": "createGetFlightManifest",
+      "line": 408,
+      "property_count": 6,
+      "dependencies": [
+        "adminReports",
+        "auditRecorder",
+        "transactionRunner",
+        "generateAuditId",
+        "getRequestId",
+        "getCurrentTime"
+      ]
+    },
+    {
+      "name": "createGetLoadFactor",
+      "line": 416,
+      "property_count": 2,
+      "dependencies": [
+        "adminReports",
+        "getCurrentTime"
+      ]
+    },
+    {
+      "name": "createQueryAuditLog",
+      "line": 417,
+      "property_count": 1,
+      "dependencies": [
+        "adminReports"
+      ]
+    },
+    {
+      "name": "createRegisterAirport",
+      "line": 419,
+      "property_count": 7,
+      "dependencies": [
+        "airportRepository",
+        "auditRecorder",
+        "transactionRunner",
+        "generateId",
+        "generateAuditId",
+        "getRequestId",
+        "getCurrentTime"
+      ]
+    },
+    {
+      "name": "createListAirports",
+      "line": 428,
+      "property_count": 1,
+      "dependencies": [
+        "airportRepository"
+      ]
+    },
+    {
+      "name": "createRegisterAircraft",
+      "line": 430,
+      "property_count": 7,
+      "dependencies": [
+        "aircraftRepository",
+        "auditRecorder",
+        "transactionRunner",
+        "generateId",
+        "generateAuditId",
+        "getRequestId",
+        "getCurrentTime"
+      ]
+    },
+    {
+      "name": "createInMemoryJobScheduler",
+      "line": 440,
+      "property_count": 0,
+      "dependencies": []
+    },
+    {
+      "name": "createFlightsSummaryJob",
+      "line": 442,
+      "property_count": 3,
+      "dependencies": [
+        "flightRepository",
+        "logger",
+        "intervalMs"
+      ]
+    },
+    {
+      "name": "createOutboxRelayJob",
+      "line": 449,
+      "property_count": 4,
+      "dependencies": [
+        "outboxRepository",
+        "messagePublisher",
+        "logger",
+        "intervalMs"
+      ]
+    },
+    {
+      "name": "createBookingHoldExpiryJob",
+      "line": 457,
+      "property_count": 3,
+      "dependencies": [
+        "expireHolds",
+        "logger",
+        "intervalMs"
+      ]
+    },
+    {
+      "name": "createFlightCancellationCascadeJob",
+      "line": 464,
+      "property_count": 3,
+      "dependencies": [
+        "cascadeFlightCancellations",
+        "logger",
+        "intervalMs"
+      ]
+    },
+    {
+      "name": "createPaymentReconciliationJob",
+      "line": 471,
+      "property_count": 3,
+      "dependencies": [
+        "reconcilePayments",
+        "logger",
+        "intervalMs"
+      ]
+    },
+    {
+      "name": "createIdempotencyKeyCleanupJob",
+      "line": 478,
+      "property_count": 3,
+      "dependencies": [
+        "cleanupIdempotencyKeys",
+        "logger",
+        "intervalMs"
+      ]
+    }
+  ],
+  "scheduler_registration_lines": [
+    441,
+    448,
+    456,
+    463,
+    470,
+    477
+  ]
+}

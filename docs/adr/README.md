@@ -33,5 +33,6 @@ ADRs do **not** describe how to implement the choice. That lives in code and day
 | [009](./009-external-calls-outside-transactions.md) | External Calls Stay Outside Database Transactions — Three-Phase Payment with Compensation | Accepted |
 | [010](./010-payment-reconciliation.md) | Reconciliation Finishes Every In-Flight Payment — Re-Charge with the Provider's Idempotency Key, Leased Batches | Accepted |
 | [011](./011-flight-cancellation-cascade.md) | Cancel a Flight in One Short Transaction, Cascade Its Bookings with a State-Driven Job | Accepted |
+| [012](./012-behavior-preserving-refactor.md) | Refactor Application Dispatch Incrementally, Preserve Transaction Ownership | Proposed (Day 54 draft; not implemented) |
 
 See also: [architecture overview](../architecture-overview.md) — current topology and gap vs the destination architecture.

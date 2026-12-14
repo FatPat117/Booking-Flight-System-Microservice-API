@@ -63,15 +63,15 @@ Destination reference: sibling / target style of `meysamhadeli/booking-microserv
 | Single Express API | ✅ | Learning path started here | A |
 | REST + validation + auth | ✅ | Manual validation; JWT from Identity with an `admin` role (Day 34) | A/B; validation library in H |
 | Persistence + Repository | ✅ | Postgres/TypeORM behind repository ports (Day 36–41; was `node:sqlite`) | B |
-| Dependency Injection | ✅ partial | Manual Composition Root only | Container (tsyringe) in E |
-| Background jobs | ✅ | In-process scheduler; no durable job store / multi-instance safety | — (revisit when multiple instances run) |
+| Dependency Injection | ✅ partial | Manual Composition Root: 521 lines, 47 factory sites (Day 54); factory/value container wiring planned after manual mediator registration | Late E; not implemented |
+| Background jobs | ✅ | In-process scheduler; four workers use SKIP LOCKED with operation-specific ownership; outbox relay multi-instance safety remains open | — (revisit when multiple instances run) |
 | RabbitMQ + consumers | ✅ | Default exchange + per-queue DLX/DLQ; not a full broker topology/catalog | F |
 | Event-driven flow | ✅ | Outbox + fat events; no CDC | — |
 | Shared contracts package | ✅ | npm workspaces; not Nx | — |
 | Correlation across services | ✅ | Field + headers/logs; not W3C Trace | G |
-| Complete booking domain | ❌ | Flights + single-passenger bookings only; no airports, aircraft, seat maps, payment | **D** |
-| CQRS + Mediator | ❌ | ~5 use cases share one model — assessed at the start of E, against the full domain | E |
-| Saga (multi-service compensate) | ❌ | Cancel booking compensates **inside** one DB/service | F |
+| Complete booking domain | ✅ | Phase D delivered through Day 53: reference data, inventory/holds/passengers, fares/payment/reconciliation, cancellation/cascade, search and reports | D complete; maintenance tracked |
+| CQRS + Mediator | ✅ partial / mediator absent | FlightSearch and AdminReports already separate reads; Day 54 selects command/query handlers and local dispatch, with no separate read store | E planned; [plan](./phase-e-plan.md), [ADR-012 draft](./adr/012-behavior-preserving-refactor.md) |
+| Saga (multi-service compensate) | ❌ | Local payment compensation and state-driven cancellation cascade; no cross-service saga | F |
 | Consumer dedupe store (Inbox) | ❌ | `eventId` exists; durable idempotency store not built | F |
 | causationId / event chains | ❌ | Events are HTTP-rooted, not event-triggers-event | F |
 | Multi-service domains (Passenger, Flight, Booking) | ❌ partial | Identity + notifier split; Flight/Booking still in `api` | F |

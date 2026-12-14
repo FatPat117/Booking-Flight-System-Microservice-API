@@ -1,8 +1,9 @@
-# Ôn tập nhanh: Day 1 → Day 53
+# Ôn tập nhanh: Day 1 → Day 54
 
 > Sổ tay tiếng Việt để đọc lại nhanh. Mỗi mục gồm: **vấn đề → cách xử lý → vì sao**, kèm đường dẫn tới code thật.
 > Các note tiếng Anh khác trong `docs/learnings/` đi sâu từng chủ đề; file này là bản đồ tổng.
-> Cập nhật đến: **Day 53** (2026-11-25). Số test hiện tại: api unit 640, integration 309 (trên `booking_test`), notifier 20, identity 12 + integration 7 (trên `identity_test`). Postman: cả collection (206 request) chạy lại được bằng `./postman/run-all.sh`.
+> Cập nhật đến: **Day 54** (2026-12-14). Ngày chỉ điều tra/lập kế hoạch, không sửa code sản phẩm.
+> API unit có 640 test nhưng **0/30 lượt xanh**: mỗi lượt có 4 test simulator bị hủy, 3 lượt có thêm assertion lỗi ở booking. Integration **309/309** xanh một lượt (124,043 giây). Notifier 20 và identity 12 + 7 là số cũ, không chạy lại hôm nay. Collection có 206 request định nghĩa; không chạy Postman hôm nay.
 
 ---
 
@@ -86,7 +87,7 @@ Quy ước code cốt lõi (nhớ để đọc code nhanh):
 | 42 | Bỏ superuser cho identity | Identity là superuser suốt 9 ngày không ai biết; thêm test "not superuser" |
 | 42B | Reset roadmap | Domain trước CQRS (ADR-007): ~5 use case chưa phải bằng chứng cần CQRS |
 
-### Giai đoạn D: Domain đầy đủ trong `api` (Day 43 → nay)
+### Giai đoạn D: Domain đầy đủ trong `api` (Day 43–53, nhìn lại Day 54)
 
 | Day | Xây gì | Bài học đáng nhớ |
 |---|---|---|
@@ -106,6 +107,15 @@ Quy ước code cốt lõi (nhớ để đọc code nhanh):
 | 53 | Báo cáo admin chỉ đọc (bước 10, **giai đoạn D xong**) | Port đọc thứ hai `AdminReports`: manifest (chỉ `CONFIRMED`, 4 trường, **xem là ghi audit**), tỷ lệ lấp đầy theo ngày địa phương, audit log có lọc bắt buộc. Báo cáo nhiều câu chạy trong **`REPEATABLE READ READ ONLY`** (race test: READ COMMITTED cho "3 ghế bán / 1 hành khách"). Index audit **sinh ra cùng truy vấn**, tạo `CONCURRENTLY`. Bảng bằng chứng phía đọc cho Day 54: mọi truy vấn < 12 ms, chỗ lặp nằm ở phía ghi. |
 
 ---
+
+### Day 54 — Nhìn lại và chuẩn bị E
+
+| Day | Việc hoàn tất | Bài học đáng nhớ |
+|---|---|---|
+| 54 | Retrospective năm mục, bằng chứng và kế hoạch E, ADR-012 nháp | 11 phần ghi: 4 ứng viên đơn giản / 6 cần giữ ranh giới / 1 lượt chạy không thể bọc chung; trung bình 5,69 thư mục/commit code, root 521 dòng và 47 factory. Golden trước refactor; transaction đăng ký tường minh; 402/409 có thể cần commit; E chưa được triển khai và chờ sửa baseline |
+
+Chi tiết: [DAY-54](../../../.cursor/progress/DAY-54.md), [kế hoạch E](../../phase-e-plan.md),
+[bài học tiếng Anh](../refactoring-transaction-boundaries.md).
 
 ## 2. Những phần xử lý hay — theo chủ đề
 
@@ -373,6 +383,10 @@ Báo cáo admin (Day 53, Decision 19):
 
 ## 5. Tiếp theo
 
-**Day 54**: retrospective giai đoạn D, chuẩn bị giai đoạn E (không code): dùng bảng bằng chứng phía đọc của Day 53 (`.cursor/progress/DAY-53.md`) để đánh giá CQRS + Mediator trung thực và quyết định giai đoạn E bắt đầu từ đâu.
+**Sau Day 54:** Day 55 sửa riêng các vấn đề baseline (index CONCURRENTLY, test simulator,
+assertion booking), chứng nhận R0 rồi mới tạo golden/invariant/timing G0. Không bắt đầu mediator
+khi bộ unit còn đỏ. Xem [kế hoạch E](../../phase-e-plan.md) để biết từng bước và cách hoàn tác.
+Quyết định Day 54: không có read store riêng, giữ factory function và chỉ thử transaction pipeline
+trên RegisterAirport trước; PayForBooking chuyển cuối nhóm nghiệp vụ, tsyringe sau đăng ký tay.
 
 Liên quan: [race-conditions/](./race-conditions/README.md), [interview/](./interview/README.md), [use-cases/](./use-cases/README.md); note tiếng Anh [flight-cancellation-cascade.md](../flight-cancellation-cascade.md), [flight-search-local-dates-and-keyset.md](../flight-search-local-dates-and-keyset.md), [payments-and-idempotency-keys.md](../payments-and-idempotency-keys.md) (có mục Day 49C), [money-and-price-snapshots.md](../money-and-price-snapshots.md), [hold-expiry-and-time-boundaries.md](../hold-expiry-and-time-boundaries.md), [all-or-nothing-holds-and-lock-ordering.md](../all-or-nothing-holds-and-lock-ordering.md), [object-level-authorization.md](../object-level-authorization.md), [exclusion-constraints.md](../exclusion-constraints.md), [outbox-and-relay.md](../outbox-and-relay.md); ADR-004/005/007/008/009/010/011, domain-model Decision 16–18, `.cursor/progress/DAY-*.md`.

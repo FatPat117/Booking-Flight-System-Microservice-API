@@ -107,3 +107,24 @@ trong audit, event và báo cáo — không phải một cờ `force` ai cũng t
   ghế).
 
 **Bằng chứng:** bảng bằng chứng trong `.cursor/progress/DAY-53.md`.
+
+### 14. Vì sao chưa bọc mọi command trong transaction behavior? (Day 54)
+
+**Trả lời:** 11 phần ghi không cùng một cấp độ: có use case, lõi dùng chung, method settlement,
+job nhiều lô và helper. Đọc từng phần cho 4 ứng viên đơn giản, 6 cần giữ ranh giới/cách gọi và 1
+lượt chạy không thể bọc chung. Mặc định handler tự quản lý transaction; đăng ký tường minh mới
+được chuyển quyền, và phải bỏ lần mở cũ để tránh lồng transaction. `SettlePayment` trả 402/409 vẫn
+cần commit FAILED/REFUND_PENDING cùng audit và response lưu cho key. `CancelFlight` đếm booking
+**sau commit**; không được kéo vào chỉ vì muốn một behavior chung.
+
+### 15. Bạn đã chứng minh mediator/Vertical Slice làm code tốt hơn chưa? (Day 54)
+
+**Trả lời:** Chưa triển khai nên chưa thể khẳng định. Tôi đo nền: root 521 dòng/47 factory; 13
+commit code chạm trung bình 5,69 thư mục, tối đa 8. Dự án đã có feature folder và hai port đọc,
+nên chọn mediator cục bộ nhỏ, slice có chọn lọc, tsyringe cuối E và không thêm read store riêng.
+Động cơ học/portfolio được ghi riêng với giả thuyết giảm wiring; chi phí là gián tiếp khi truy
+vết handler, kiểm tra registration và quản lý lifetime. ADR-012 là **nháp**, không phải tính năng đã làm.
+
+**Nguồn:** [kế hoạch E](../../../phase-e-plan.md),
+[ADR-012](../../../adr/012-behavior-preserving-refactor.md),
+[bài học tiếng Anh](../../refactoring-transaction-boundaries.md).
