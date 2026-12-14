@@ -1,6 +1,6 @@
 # Day 55 — Maintenance before phase E
 
-Status: Steps 0, A, B and C completed. [R0 certified](evidence/day-55-r0.md) on `bcf8847`. The Day 55 documentation checkpoint is pending.
+Status: complete. [R0 certified](evidence/day-55-r0.md) on `bcf8847`. Day 56 starts with E0 to establish G0.
 
 ## Step 0 — Remeasure the API unit baseline
 
@@ -42,9 +42,9 @@ This matches Day 54. The reporter shows cancellation before the configured timeo
 Both assertions came from runs that exited normally. The flight assertion and the old flight
 hang are distinct observations. The booking failure reproduced in one of ten runs at a
 different assertion from Day 54. The short sample establishes recurrence and leaves the
-underlying frequency uncertain. Step C should retain the new flight observation when checking
-whether the HTTP failures share a cause. The reporter captured assertion values and stack
-traces. Capturing HTTP response bodies and request context remains part of that investigation.
+underlying frequency uncertain. The reporter captured assertion values and stack traces.
+[Step C](#step-c--own-the-ipv4-listener-in-api-http-tests) captured HTTP bodies and responder
+identity in later reproductions.
 
 The [CSV](evidence/day-55-step-0-unit-runs.csv) uses Day 54's columns. The
 [failure log](evidence/day-55-step-0-unit-failures.md) contains each run's local start time,
@@ -52,8 +52,7 @@ test names, files and error output, plus the three recovered Day 54 booking asse
 (runs 8, 19 and 27). Raw output for this run series is in
 `/private/tmp/day55-step0-unit-20261214-151737/`.
 
-**Checkpoint:** baseline reproduced and failure details recorded before repairs. The measured
-reference remains red. Step 0 changed only progress/evidence files.
+**Checkpoint:** the pre-repair reference was red and the failure details were recorded before repairs.
 
 ## Step A — Recover and roll back concurrent report indexes
 
@@ -172,3 +171,36 @@ There were zero failures, cancellations, skips or timeouts in this matrix.
 The [certification record](evidence/day-55-r0.md) lists commands, counts, timing and repair-specific
 checks. The [unit CSV](evidence/day-55-r0-api-unit-runs.csv) preserves all 30 results.
 The historical flight hangs remain documented with their original cause unverified.
+
+## Step 5 — Close the maintenance day
+
+- [Current progress](CURRENT.md) and the [phase E plan](../../docs/phase-e-plan.md) point to the
+  certified R0, list the remaining G0 work, and distinguish the historical flight hangs from the
+  behavior demonstrated in the IPv4 control. README, roadmap and architecture status now agree.
+- The [debugging note](../../docs/learnings/debugging-test-failures.md) covers history, isolation,
+  one-variable controls and verification through the normal suite. The existing
+  [concurrent-index note](../../docs/learnings/report-snapshots-and-query-shaped-indexes.md#day-55--resume-and-revert-a-concurrent-index-migration)
+  holds the validity and rollback rules. The [Vietnamese review](../../docs/learnings/vietnamese/on-tap-nhanh-day-01-55.md)
+  records both techniques and points to the evidence.
+- API unit **640 − 0 + 0 = 640**. API integration **309 − 0 + 1 = 310**, with the new
+  [report-index regression](../../api/tests/integration/report-index-migration.integration.test.ts).
+  Notifier unit **20 − 0 + 0 = 20**, identity unit **12 − 0 + 0 = 12**, identity integration
+  **7 − 0 + 0 = 7**. The closing source and test type checks passed.
+
+### Outside this checkpoint
+
+Postman and e2e were optional for R0 and were not rerun. The endpoint catalog, domain rules,
+Postman collection and database migration inventory required no new entries. The date control
+confirmed that the booking fixture already injects its business clock. G0 capture and mediator
+work belong to later checkpoints, and ADR-012 remains Proposed.
+
+### Suggested commit message
+
+```text
+docs: close Day 55 and record the R0 handoff
+
+Pin the verified maintenance revision and identify G0 as the next checkpoint.
+Record the test debugging controls and update the Vietnamese study notes.
+
+Documentation prepared with OpenAI Codex.
+```

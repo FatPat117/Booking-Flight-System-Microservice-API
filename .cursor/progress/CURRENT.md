@@ -1,55 +1,35 @@
 # CURRENT PROGRESS
 
-**Last completed day:** Day 54
-**Current day:** Day 54 — Phase D retrospective and phase E preparation (documentation only).
+**Last completed day:** Day 55
+**Current day:** Day 55 — Maintenance before phase E.
 
-**Status:** Complete as a planning day. Phase D's product is delivered; **E refactoring is blocked
-until the separate maintenance baseline is repaired and verified**. No product code was changed.
+**Status:** [R0 is certified](evidence/day-55-r0.md) on `bcf8847`. Next is E0, which establishes
+G0 before any structural refactor.
 
-- API unit: 30 full runs, 640 discovered each; 27 runs had 636 pass / 4 cancelled; 3 had
-  635 pass / 1 fail / 4 cancelled. **0/30 green**; median wall time 5.110 seconds.
-- API integration: one run on `booking_test`, **309/309 pass**, no cancelled/skipped tests;
-  124.043 seconds including npm. No dev data changed by this run.
-- Notifier 20, identity unit 12 + integration 7: historical Day 53 census, not rerun on Day 54.
-- Source and test type checks passed across their configured workspaces at day close.
-- Postman/e2e/performance not rerun on this documentation day. Static inventory confirms
-  206 request definitions; Day 53's two full green Postman runs remain historical evidence.
-- Test counts unchanged: no test was added or removed. Evidence details and caveats are in
-  [DAY-54.md](DAY-54.md) and its `evidence/` artifacts.
+- API unit: **30/30 consecutive green runs**, each **640/640**, median wall time 4.370 seconds.
+- API integration: **310/310** in each of three runs on `booking_test`.
+- Flight notifier unit **20/20**, identity unit **12/12** and identity integration **7/7** on `identity_test`.
+- Zero failures, cancellations, skips or timeouts across the R0 matrix. Source and test type checks passed.
+- Day 55 added one index recovery and rollback integration regression. Test inventory is **988 − 0 + 1 = 989**.
+  See [DAY-55.md](DAY-55.md) and the [30-run CSV](evidence/day-55-r0-api-unit-runs.csv).
+- Day 53's two full green Postman runs remain the latest full collection evidence. Postman and e2e
+  were outside the measured Day 55 matrix.
 
-## Day 54 delivered
+## Day 55 delivered
 
-```text
-Step 0: concurrent-index validity/recovery/rollback checked; manifest audit-before-response confirmed;
-        30 unit runs measured: no flight API hang, but four simulator cancellations every run
-Step 1: five-part retrospective; six disproved expectations; 18 evidence-backed rules and three gaps
-Step 2: eleven units = 4 simple candidates / 6 boundary adaptations / 1 whole-run exclusion;
-        four workers compared; 13 code commits average 5.692 directories, max 8;
-        root 521 lines / 47 factories / 6 scheduler registrations; integration timed
-Step 3: seven scoped pattern decisions, explicit transaction ownership; local mediator selected;
-        no separate read store, blanket audit/transaction behavior or generic worker
-Step 4: repaired R0 then safety G0; raw-body goldens; five gates; performance allowance and
-        20-minute stop/revert rule; Postman definitions versus actual executions reconciled
-Step 5: per-increment E sequence and rollback in docs/phase-e-plan.md; ADR-012 Proposed;
-        roadmap history, architecture/status and English/Vietnamese learnings updated
-```
+- Step A repaired recovery for partially built concurrent indexes and verified rollback and reapply.
+- Step B gave simulator tests control over the abort signal and verified the original timer behavior.
+- Step C gave API HTTP tests an IPv4 loopback listener they own and checked the payment setup response.
+- Step 4 certified R0. Step 5 recorded the results and the debugging method in the learning notes.
 
-## Previous day (Day 53) recap
-
-```text
-Read-only admin reports, consistent manifest snapshot and access audit; read-side evidence measured.
-Day 53 delivered phase D. Its all-green report is historical, not today's unit-suite status.
-```
+The [Day 54 retrospective](DAY-54.md) keeps the original measurements and the five phase E gates.
 
 ## Next
 
-**Day 55: separate maintenance before E, one item at a time, explaining before continuing.**
-- Follow [the plan](../../docs/phase-e-plan.md#maintenance-before-e--separate-changes): concurrent
-  migration recovery/rollback, simulator cancellation, then booking API failure diagnosis/repair.
-- Establish R0 with cause/evidence, reconciled counts, 30 green unit runs and all suites green.
-- Only then start E0: golden HTTP/invariant/timing safety reference G0. No mediator before that.
-- The phase E sequence, gates and per-step revert paths are in `docs/phase-e-plan.md`;
-  [ADR-012](../../docs/adr/012-behavior-preserving-refactor.md) remains a draft until implementation evidence.
+**Day 56 / E0:** Establish G0 on R0 with two matching golden HTTP captures, a scenario-by-scenario
+invariant audit and fresh adapter and HTTP timings. Use the gates and revert rules in the
+[phase E plan](../../docs/phase-e-plan.md#incremental-e-sequence).
+[ADR-012](../../docs/adr/012-behavior-preserving-refactor.md) remains Proposed.
 
 ## Working setup
 
@@ -67,9 +47,7 @@ Day 53 delivered phase D. Its all-green report is historical, not today's unit-s
 
 ## Open items carried
 
-- **E entry blockers:** concurrent-index interrupted-build recovery and TypeORM rollback outside
-  transaction; four simulator cancellations in 30/30 runs; three booking API assertion failures
-  (runs 8, 19, 27), whose cause is not established. No fix implemented on Day 54.
+- **E entry status:** the three R0 repairs passed verification. Structural changes still require G0.
 - **Safety before structure:** golden/HTTP timing harnesses and per-scenario invariant audit are
   planned, not built. Five race/snapshot-named files do not mention the shared checker; local
   assertions and every scenario must be inspected before claiming complete coverage.
@@ -77,8 +55,9 @@ Day 53 delivered phase D. Its all-green report is historical, not today's unit-s
   counter, when reports span thousands of flights.
 - **The audit log by actor alone** has no index.
 - **`audit_logs` has no retention.**
-- **The historical unit-suite hang** (`flights.api.test.ts`): not reproduced in 30 full runs;
-  cause remains unknown. Timeouts and non-reproduction are not a verified repair.
+- **Historical `flights.api.test.ts` hangs:** Day 53 reported a hang and Day 55 Step B recorded a
+  file-level timeout. Step C reproduced a pending request against a silent peer, and the R0 matrix
+  completed 30/30 runs. The original hangs lack traces that identify their causes.
 - **The outbox relay is not multi-instance safe**, and consumers do not dedupe by `eventId`.
 - **`REFUND_FAILED`** has no endpoint or alert.
 - **A cancel can be delayed** by a stream of holds.
@@ -90,8 +69,8 @@ Day 53 delivered phase D. Its all-green report is historical, not today's unit-s
 
 ## Data in `booking_db` (last recorded Day 53)
 
-This is the earlier hand-off inventory, not a fresh Day 54 data audit. Day 54 checked index
-validity read-only and ran destructive integration fixtures only on `booking_test`; no new e2e data.
+This inventory was last recorded on Day 53. Day 54 checked dev index validity read-only.
+Day 55 ran database fixtures on `booking_test` and `identity_test`, with no new data in `booking_db`.
 
 - e2e flights from Days 51–53:
   - Day 51: 7 flights on 22–25 Dec, VN511–514;

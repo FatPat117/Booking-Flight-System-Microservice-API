@@ -5,7 +5,8 @@ Learning project: grow a booking backend from a single Express API toward micros
 ## Roadmap
 
 Done so far: **A** foundations → messaging (Day 1–30), **B** Identity + Postgres (Day 31–42),
-**D** booking domain (Day 43–53). Day 54 completed the retrospective and E plan. Ahead:
+**D** booking domain (Day 43–53). Day 54 completed the retrospective and E plan. Day 55 certified
+the [R0 maintenance baseline](.cursor/progress/evidence/day-55-r0.md). Ahead:
 
 | Phase | Focus |
 |---|---|
@@ -16,11 +17,9 @@ Done so far: **A** foundations → messaging (Day 1–30), **B** Identity + Post
 
 Details, principles and why the order is what it is: [docs/roadmap.md](docs/roadmap.md) · [ADR-007](docs/adr/007-domain-before-advanced-patterns.md).
 
-The [phase E plan](docs/phase-e-plan.md) and [ADR-012 draft](docs/adr/012-behavior-preserving-refactor.md)
-describe future work, not implemented architecture. Day 54's 30 API unit runs had four simulator
-cancellations each and three additional booking assertion failures; those maintenance defects
-must be repaired before refactoring. API integration passed 309/309 once. Current evidence and
-next steps are in [.cursor/progress/CURRENT.md](.cursor/progress/CURRENT.md).
+The next step is E0, which establishes the G0 golden HTTP, invariant and timing reference before
+structural changes. The [phase E plan](docs/phase-e-plan.md) and [ADR-012 draft](docs/adr/012-behavior-preserving-refactor.md)
+describe the sequence. Current evidence is in [.cursor/progress/CURRENT.md](.cursor/progress/CURRENT.md).
 
 ## Architecture
 
@@ -741,8 +740,7 @@ Import `postman/Booking-microservices.postman_collection.json` and `postman/Book
 
 ## Current limitations
 
-- Phase E is planned, not implemented: baseline unit defects and concurrent-index recovery/rollback
-  gaps remain open; see [the maintenance entry gate](docs/phase-e-plan.md#maintenance-before-e--separate-changes)
+- Phase E structural work awaits the [G0 safety reference](docs/phase-e-plan.md#contract-and-checkpoints)
 - `owner_account_id` has no foreign key to Identity's accounts (different database by design) — deleting an account does not touch its bookings
 - Only the creation of a flight has an event; opening and cancelling are audited only (each cancelled booking has its own `booking-cancelled`)
 - A flight's live bookings stay live for up to one cascade interval (~30 s) after the flight is cancelled. Payment phase 1 refuses an already cancelled flight (Day 53), but a cancel committing while a payment is at the gateway still ends in a charge and a refund
@@ -777,7 +775,8 @@ Import `postman/Booking-microservices.postman_collection.json` and `postman/Book
 - Dead-letter queues are inspected manually — no auto-retry or alerting; no outbox monitoring
 - `/ready` checks Postgres only (`SELECT 1`), not RabbitMQ
 - Transactions are local to `booking_db`; no nested transactions (they throw `NestedTransactionError`); no cross-service transactions
-- Migrations run in-process at startup (safe only while one instance runs); no down migrations, no zero-downtime strategy
+- Startup runs migrations in-process. Use one migration runner at a time. The [report-index rollback](#database-migrations)
+  is available as a dedicated command
 - `guest`/`guest` RabbitMQ credentials are for local compose only
 - Logs go to console only; no metrics or distributed tracing
 - Two pagination styles on purpose: `page`/`pageSize` for admin lists, a keyset `cursor` for flight search (Day 51)

@@ -1,7 +1,7 @@
 # Phase E — Behavior-preserving application refactor
 
-Status: planned on Day 54; no mediator, pipeline, slice moves or container implemented.
-The domain was delivered on Day 53. Starting E is blocked on the maintenance reference R0 below.
+Status: [R0 certified on Day 55](../.cursor/progress/evidence/day-55-r0.md). Start E with E0 to
+establish G0 before structural changes. The domain was delivered on Day 53.
 There are no calendar estimates: split a large step into further learning days instead of widening
 a commit. [Day 54](../.cursor/progress/DAY-54.md) holds the investigation and measurements;
 [ADR-012](adr/012-behavior-preserving-refactor.md) is the proposed architecture decision.
@@ -16,10 +16,11 @@ Command/query handlers share today's database and ports. There is no new read mo
 - **D53:** `5195ea7`, the investigated code. It is not a green reference: 30 unit runs all had
   four simulator cancellations; three also had a booking API assertion failure. The historical
   flight API hang was not reproduced. API integration passed 309/309 once in 124.043 seconds.
-- **R0:** maintenance repairs, documented causes and regression checks; then 30 consecutive green
-  full API unit runs and all five suites green with reconciled counts.
-- **G0:** deterministic HTTP goldens, invariant scenario audit and fresh performance fixtures on
-  R0's product behavior, before structural changes. Golden bodies must match across two captures.
+- **R0 (certified):** `bcf8847`, verified by 30 consecutive 640/640 API unit runs and all five
+  suites green. API integration passed 310/310 in all three runs. The
+  [R0 record](../.cursor/progress/evidence/day-55-r0.md) pins the maintenance commits, counts and runtime.
+- **G0 (pending at E0):** deterministic HTTP goldens, invariant scenario audit and fresh performance
+  fixtures on R0's product behavior. Golden bodies must match across two captures.
 
 The [Day 54 Step 4 contract](../.cursor/progress/DAY-54.md#step-4--safety-net-and-measurable-success-criteria)
 is authoritative for the gates, sampling and normalization:
@@ -49,9 +50,10 @@ or test defects are correct. Their intended repair and any observed behavior cha
 | M3 | Booking API intermittent failures | Capture response body, route/request context and failing fixture for the 401/404/unexpected 201 observations; establish cause before choosing a fix; add a regression if the established defect needs one | Revert an unsupported repair and retain evidence. Do not attribute the failures to ports, JWT or simulator cancellation without proof |
 | M4 | Certify R0 after the fixes | 30/30 complete API unit runs green, all five suites green, no cancelled/skipped tests, count ledger and runtime/configuration recorded; verify repair-specific checks | Any failed certification keeps R0 unset. Fix the known cause separately; do not start dispatch changes on an uncertified reference |
 
-M1–M3 each need their own reviewable maintenance commit and appropriate checks. M4 is a verification
-checkpoint, not a commit requirement or a claim that those fixes have already been made. The next
-learning session (Day 55, split if necessary) starts here; golden capture follows only after R0.
+Day 55 completed M1 in `ca7e4cb`, M2 in `b559509` and M3 in `bcf8847`. M4 certified that revision,
+with evidence committed separately in `38c24ac`. The HTTP control reproduced a pending request
+against a silent peer. The older flight hangs lack a trace identifying the cause of either incident.
+See the [Day 55 log](../.cursor/progress/DAY-55.md) for the repair checkpoints.
 
 ## Incremental E sequence
 
@@ -135,6 +137,6 @@ not a requirement or proof of a better architecture. Learning benefits and costs
 
 ## Next session
 
-Start with M1–M3 maintenance investigation/repairs, one item at a time with explanation, as requested
-by the student. Do not begin E0 or implement any mediator until R0 is certified. No maintenance fix,
-golden harness or structural E step was performed by writing this plan.
+Start E0 on the certified `bcf8847` behavior. Capture golden responses twice, audit the invariant
+scenarios and establish the timing baseline. Pin the G0 revision after the required gates pass.
+Structural work begins with E1 after G0 is established.

@@ -1,4 +1,4 @@
-# Danh sách migration (đến Day 49C)
+# Danh sách migration đến Day 55
 
 Thư mục: `api/src/postgres/migrations/` (database `booking_db`) và
 `services/identity/src/migrations/` (database `identity_db`). Tên file = timestamp + tên lớp.
@@ -38,6 +38,12 @@ Thư mục: `api/src/postgres/migrations/` (database `booking_db`) và
 | 29 | `AddBookingCancellationReason` | 52 | Cột `bookings.cancellation_reason` (`CUSTOMER` / `AIRLINE`); booking `CANCELLED` có sẵn được gán `CUSTOMER`; CHECK giá trị hợp lệ và CHECK `(status = 'CANCELLED') = (cancellation_reason IS NOT NULL)` | Lý do huỷ là **dữ liệu** quyết định luật (mốc 24 h chỉ cho khách), nằm trong audit, event, báo cáo. Backfill suy ra chắc chắn: trước Day 52 chỉ chủ booking huỷ được. **Một** migration chứ không expand/contract: api chạy một instance và tự chạy migration lúc khởi động; deploy cuốn chiếu thì instance cũ (không ghi cột) sẽ vỡ ở CHECK thứ hai → khi đó phải tách CHECK sang migration sau |
 | 30 | `AddFlightCascadeCompletedAt` | 53 | Cột `flights.cascade_completed_at`; CHECK chỉ chuyến `CANCELLED` mới được đánh dấu; backfill chuyến đã huỷ không còn booking sống; partial index `idx_flights_cascade_pending` trên chuyến đã huỷ **chưa** xong | Câu claim của job dây chuyền từng đọc booking của **mọi** chuyến đã huỷ mỗi lượt, mà chuyến đã huỷ chỉ tăng. Đánh dấu "xong" là vĩnh viễn vì chuyến huỷ không có booking sống mới. |
 | 31 | `AddReportIndexes` | 53 | `idx_audit_logs_target_occurred (target_type, target_id, occurred_at DESC, id DESC)`, `idx_audit_logs_occurred (occurred_at DESC, id DESC)`, `idx_flights_departure (departure_at, id)`; tạo `CONCURRENTLY` với `transaction = false` | Món nợ Day 38: index sinh ra **cùng truy vấn đầu tiên** đọc `audit_logs`, hình dạng lấy từ truy vấn. `CONCURRENTLY` để không chặn ghi audit; lỗi giữa chừng để lại index `INVALID` → drop rồi chạy lại. Đo: 48,8 ms → 0,08 ms. |
+
+Day 55 sửa migration `AddReportIndexes` hiện có. Khi chạy lại `up`, giữ index khớp định nghĩa
+và còn hợp lệ, tạo index còn thiếu, drop rồi tạo lại index khớp định nghĩa nhưng `INVALID`. Nếu
+cùng tên mà sai định nghĩa, dừng để kiểm tra. Rollback dùng `DROP INDEX CONCURRENTLY` ngoài
+transaction và chỉ chạy khi đây là migration mới nhất đã áp dụng. Bài kiểm chứng `up → down → up`
+chạy trên `booking_test`. [Quy tắc và đối chứng](../../report-snapshots-and-query-shaped-indexes.md#day-55--resume-and-revert-a-concurrent-index-migration)
 
 ## `identity_db` — 2 migration
 

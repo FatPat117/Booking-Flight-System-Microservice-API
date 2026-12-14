@@ -1,9 +1,10 @@
-# Ôn tập nhanh: Day 1 → Day 54
+# Ôn tập nhanh Day 1 → Day 55
 
 > Sổ tay tiếng Việt để đọc lại nhanh. Mỗi mục gồm: **vấn đề → cách xử lý → vì sao**, kèm đường dẫn tới code thật.
 > Các note tiếng Anh khác trong `docs/learnings/` đi sâu từng chủ đề; file này là bản đồ tổng.
-> Cập nhật đến: **Day 54** (2026-12-14). Ngày chỉ điều tra/lập kế hoạch, không sửa code sản phẩm.
-> API unit có 640 test nhưng **0/30 lượt xanh**: mỗi lượt có 4 test simulator bị hủy, 3 lượt có thêm assertion lỗi ở booking. Integration **309/309** xanh một lượt (124,043 giây). Notifier 20 và identity 12 + 7 là số cũ, không chạy lại hôm nay. Collection có 206 request định nghĩa; không chạy Postman hôm nay.
+> Cập nhật đến **Day 55** (14/12/2026). R0 đạt trên `bcf8847` với **30/30 lượt API unit**, mỗi lượt **640/640**.
+> API integration qua **310/310** trong ba lượt, notifier unit **20/20**, identity unit **12/12** và identity integration **7/7**.
+> Xem [báo cáo và số liệu R0](../../../.cursor/progress/evidence/day-55-r0.md).
 
 ---
 
@@ -116,6 +117,17 @@ Quy ước code cốt lõi (nhớ để đọc code nhanh):
 
 Chi tiết: [DAY-54](../../../.cursor/progress/DAY-54.md), [kế hoạch E](../../phase-e-plan.md),
 [bài học tiếng Anh](../refactoring-transaction-boundaries.md).
+
+### Day 55 — Sửa baseline trước E
+
+| Day | Việc hoàn tất | Bài học đáng nhớ |
+|---|---|---|
+| 55 | Phục hồi và rollback index `CONCURRENTLY`; sửa test simulator và fixture HTTP; chứng nhận R0 | Kiểm tra `indisvalid` cùng định nghĩa index. Lỗi lặp đều thì đối chiếu commit và chạy riêng file, lỗi chập chờn thì so sánh nhiều lượt chạy riêng/cả bộ. Dùng đối chứng để chứng minh nguyên nhân. API unit từ 0/30 lượt xanh ở Day 54 lên 30/30 ở R0. |
+
+Hai thí nghiệm đáng nhớ trong [bài học gỡ lỗi](../debugging-test-failures.md). Timer có `unref()`
+để event loop kết thúc khi Promise vẫn chờ, nên test simulator tự điều khiển tín hiệu abort.
+Với lỗi HTTP, cùng request đổi từ `422` thành `404` khi một listener IPv4 khác nhận request.
+Fixture mới bind trực tiếp `127.0.0.1` và đóng server bằng `t.after`.
 
 ## 2. Những phần xử lý hay — theo chủ đề
 
@@ -334,6 +346,8 @@ Báo cáo admin (Day 53, Decision 19):
 37. newman `--export-collection` **không** xuất collection variable đặt lúc chạy, chỉ xuất environment → dữ liệu chia giữa hai lần newman phải để ở environment (Day 53).
 38. Thêm cột "đã xong" mà câu claim vẫn `ORDER BY booking.id LIMIT 1` → planner đi từ phía booking, đọc mọi booking sống; phải xem `EXPLAIN` chứ không đoán (Day 53).
 39. Thêm một ký tự vào cuối chuỗi base64 không làm hỏng nội dung (6 bit lẻ bị bỏ) → test "cursor hỏng" phải sửa ký tự **giữa** chuỗi (Day 53).
+40. `IF NOT EXISTS` có thể trả bình thường dù index trùng tên đang `INVALID`. Kiểm tra định nghĩa và `pg_index.indisvalid`, rồi dùng lệnh `CONCURRENTLY` ngoài transaction để sửa index đúng (Day 55).
+41. Chỉ nhìn status `404` dễ dẫn đến đọc nhầm nhánh nghiệp vụ. Lưu body và dấu nhận diện server. Kiểm tra status ngay khi chuẩn bị dữ liệu để lỗi ở bước setup dừng đúng chỗ (Day 55).
 
 ---
 
@@ -378,15 +392,15 @@ Báo cáo admin (Day 53, Decision 19):
 36. Khi nào nên tạo index cho bảng audit chỉ tăng? Hình dạng index lấy từ đâu, vì sao tạo `CONCURRENTLY`?
 37. Cursor của audit log chỉ là SHA-256, không có khoá bí mật — có an toàn cho dữ liệu riêng tư không? Điều kiện nào làm nó an toàn?
 38. Manifest là dữ liệu cá nhân dù chỉ admin xem: trả trường nào, ghi audit gì, và nếu ghi audit thất bại thì sao?
+39. Vì sao một Promise chờ `AbortSignal.timeout()` có thể bị `node:test` hủy trước mốc 60 giây?
+40. Khi chạy `up` sau một lần tạo index bị ngắt, xử lý thế nào nếu index hợp lệ, invalid, thiếu hoặc trùng tên nhưng sai định nghĩa?
 
 ---
 
 ## 5. Tiếp theo
 
-**Sau Day 54:** Day 55 sửa riêng các vấn đề baseline (index CONCURRENTLY, test simulator,
-assertion booking), chứng nhận R0 rồi mới tạo golden/invariant/timing G0. Không bắt đầu mediator
-khi bộ unit còn đỏ. Xem [kế hoạch E](../../phase-e-plan.md) để biết từng bước và cách hoàn tác.
-Quyết định Day 54: không có read store riêng, giữ factory function và chỉ thử transaction pipeline
-trên RegisterAirport trước; PayForBooking chuyển cuối nhóm nghiệp vụ, tsyringe sau đăng ký tay.
+**Sau Day 55**, dùng R0 để lập G0 ở Day 56/E0. Chụp golden HTTP hai lần để đối chiếu, rà bất biến
+từng kịch bản race và đo lại thời gian adapter/HTTP. E1 bắt đầu sau khi chốt G0. Xem
+[kế hoạch E](../../phase-e-plan.md#incremental-e-sequence) để biết tiêu chí và cách hoàn tác.
 
 Liên quan: [race-conditions/](./race-conditions/README.md), [interview/](./interview/README.md), [use-cases/](./use-cases/README.md); note tiếng Anh [flight-cancellation-cascade.md](../flight-cancellation-cascade.md), [flight-search-local-dates-and-keyset.md](../flight-search-local-dates-and-keyset.md), [payments-and-idempotency-keys.md](../payments-and-idempotency-keys.md) (có mục Day 49C), [money-and-price-snapshots.md](../money-and-price-snapshots.md), [hold-expiry-and-time-boundaries.md](../hold-expiry-and-time-boundaries.md), [all-or-nothing-holds-and-lock-ordering.md](../all-or-nothing-holds-and-lock-ordering.md), [object-level-authorization.md](../object-level-authorization.md), [exclusion-constraints.md](../exclusion-constraints.md), [outbox-and-relay.md](../outbox-and-relay.md); ADR-004/005/007/008/009/010/011, domain-model Decision 16–18, `.cursor/progress/DAY-*.md`.

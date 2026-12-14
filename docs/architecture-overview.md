@@ -69,8 +69,8 @@ Destination reference: sibling / target style of `meysamhadeli/booking-microserv
 | Event-driven flow | ✅ | Outbox + fat events; no CDC | — |
 | Shared contracts package | ✅ | npm workspaces; not Nx | — |
 | Correlation across services | ✅ | Field + headers/logs; not W3C Trace | G |
-| Complete booking domain | ✅ | Phase D delivered through Day 53: reference data, inventory/holds/passengers, fares/payment/reconciliation, cancellation/cascade, search and reports | D complete; maintenance tracked |
-| CQRS + Mediator | ✅ partial / mediator absent | FlightSearch and AdminReports already separate reads; Day 54 selects command/query handlers and local dispatch, with no separate read store | E planned; [plan](./phase-e-plan.md), [ADR-012 draft](./adr/012-behavior-preserving-refactor.md) |
+| Complete booking domain | ✅ | Phase D delivered through Day 53: reference data, inventory/holds/passengers, fares/payment/reconciliation, cancellation/cascade, search and reports | D complete; [R0 certified](../.cursor/progress/evidence/day-55-r0.md) |
+| CQRS + Mediator | ✅ partial / mediator absent | FlightSearch and AdminReports already separate reads; Day 54 selects command/query handlers and local dispatch, with no separate read store | E0 / G0 next; [plan](./phase-e-plan.md), [ADR-012 draft](./adr/012-behavior-preserving-refactor.md) |
 | Saga (multi-service compensate) | ❌ | Local payment compensation and state-driven cancellation cascade; no cross-service saga | F |
 | Consumer dedupe store (Inbox) | ❌ | `eventId` exists; durable idempotency store not built | F |
 | causationId / event chains | ❌ | Events are HTTP-rooted, not event-triggers-event | F |

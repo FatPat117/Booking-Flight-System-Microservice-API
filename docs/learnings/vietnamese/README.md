@@ -4,7 +4,7 @@ Thư mục riêng cho ghi chú **bằng tiếng Việt**, dùng để ôn lại 
 Các note tiếng Anh ở thư mục cha (`docs/learnings/*.md`) vẫn là bản gốc đi sâu từng kỹ thuật;
 ở đây là bản tóm lược, theo kiểu "hỏi gì → trả lời gì → code ở đâu".
 
-Cập nhật đến **Day 54** (2026-12-14): E mới có kế hoạch; các lỗi unit và recovery migration vẫn mở.
+Cập nhật đến **Day 55** (14/12/2026). R0 đã đạt, bước tiếp theo là lập G0.
 
 **Quy tắc:** cứ xong một ngày implement là cập nhật thư mục này (ghi trong `CLAUDE.md`, mục
 "After a day is completed"): thêm dòng vào dòng thời gian, file race condition / phỏng vấn / use case
@@ -14,7 +14,7 @@ Cập nhật đến **Day 54** (2026-12-14): E mới có kế hoạch; các lỗ
 
 ```text
 vietnamese/
-├── on-tap-nhanh-day-01-54.md       bản đồ tổng: dòng thời gian Day 1 → 54, bẫy đã gặp
+├── on-tap-nhanh-day-01-55.md       bản đồ tổng: dòng thời gian Day 1 → 55, bẫy đã gặp
 ├── race-conditions/                từng cách chống race condition trong project
 │   ├── README.md                   bảng chọn kỹ thuật theo tình huống
 │   ├── 01-occ-conditional-update.md
@@ -42,7 +42,7 @@ vietnamese/
 │   └── van-hanh-docker-va-observability.md
 ├── migrations/                     thay đổi schema an toàn
 │   ├── README.md                   nguyên tắc: expand → backfill → contract, từ chối không xoá
-│   └── danh-sach.md                29 migration: làm gì, vì sao
+│   └── danh-sach.md                31 migration booking và 2 migration identity
 └── use-cases/                      từng use case: input → luồng → outcome → HTTP
     ├── README.md                   bảng tất cả endpoint
     ├── flights.md
@@ -56,8 +56,9 @@ vietnamese/
 
 | Muốn | Đọc |
 |---|---|
-| Nhớ lại cả project trong 10 phút | [on-tap-nhanh-day-01-54.md](./on-tap-nhanh-day-01-54.md) |
+| Nhớ lại cả project trong 10 phút | [on-tap-nhanh-day-01-55.md](./on-tap-nhanh-day-01-55.md) |
 | Hiểu kế hoạch refactor E và điều kiện bắt đầu | [kế hoạch E](../../phase-e-plan.md), [bài học transaction/refactor](../refactoring-transaction-boundaries.md) |
+| Ôn cách gỡ lỗi test Day 55 | [Hỏi đáp testing](./interview/testing.md#18-gỡ-lỗi-test-lặp-đều-và-test-chập-chờn-thế-nào-day-55), [bài học tiếng Anh](../debugging-test-failures.md) |
 | Ôn race condition | [race-conditions/README.md](./race-conditions/README.md) |
 | Chuẩn bị phỏng vấn | [interview/README.md](./interview/README.md) |
 | Trả lời "endpoint X làm gì, lỗi gì" | [use-cases/README.md](./use-cases/README.md) |

@@ -147,3 +147,16 @@ không đồng nghĩa đã sửa: 0/30 lần treo flights nhưng 0/30 lượt un
 Lỗi hành vi chưa rõ sau 20 phút thì hoàn tác đúng increment, giữ bằng chứng và điều tra riêng.
 
 **Nguồn:** [hợp đồng kiểm chứng Day 54](../../../../.cursor/progress/DAY-54.md#step-4--safety-net-and-measurable-success-criteria).
+
+### 18. Gỡ lỗi test lặp đều và test chập chờn thế nào? (Day 55)
+
+Với lỗi lặp đều, tôi chạy cùng lệnh trên hai commit với cùng bản Node. Cả Day 52 và Day 53 đều
+hủy bốn test simulator trong ba lượt. Chạy riêng file vẫn lỗi. Khi một timer giữ event loop mở,
+12 test đều qua. Gọi `unref()` trên cùng timer làm bốn test lại bị hủy. Bản sửa cho test chủ động
+phát tín hiệu abort bằng timer inject.
+
+Với lỗi chập chờn, tôi chạy lặp một file rồi so sánh với cả bộ và lưu body HTTP. Có request
+trả `404` từ một listener khác. Cùng request trong đối chứng trả `422` khi tới server của test
+và trả `404` khi listener IPv4 khác nhận. Fixture bind `127.0.0.1`, chờ server sẵn sàng và đóng
+trong `t.after`. Sau sửa, booking và flight đều qua 35/35 lượt chạy riêng. R0 qua 30/30 lượt
+unit, mỗi lượt đủ 640 test. [Đối chứng và cách kiểm chứng](../../debugging-test-failures.md)

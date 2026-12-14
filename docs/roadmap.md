@@ -58,8 +58,8 @@ Phase D's product definition remains in [scope](./product/scope.md) and
 
 - Assessment completed on Day 54; [implementation plan](./phase-e-plan.md) and
   [ADR-012 draft](./adr/012-behavior-preserving-refactor.md). E implementation has not begun.
-- Entry requires separate baseline maintenance repairs, then green reference R0. The next session
-  starts with these repairs, not mediator code.
+- Day 55 completed the entry repairs and [certified R0](../.cursor/progress/evidence/day-55-r0.md).
+  The next session starts with E0 to establish G0.
 - Safety reference G0 first: deterministic golden HTTP responses, invariant scenario audit and
   matched adapter/HTTP performance measurements before any structural change.
 - Migrate one route at a time to a minimal local mediator; keep request/response behavior and
