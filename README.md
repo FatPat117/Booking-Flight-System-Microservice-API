@@ -599,6 +599,19 @@ Since Day 46 each migration runs in its own transaction (`migrationsTransactionM
 
 Run them without starting the app: `npm run postgres:migration:run --workspace=@booking-flight-system/api`.
 
+For a pending `AddReportIndexes` migration interrupted during a concurrent build, rerun the same
+command. It keeps valid indexes with the expected definition and rebuilds matching invalid ones.
+For an intentional rollback, pause migration runners (including migrate-on-startup), confirm the
+configured booking database, and run:
+
+```sh
+npm run postgres:migration:run --workspace=@booking-flight-system/api -- --revert-report-indexes
+```
+
+The flag requires `AddReportIndexes` to be the latest applied migration and runs its concurrent
+drops outside a transaction. To install the indexes again, use the normal run command. See the
+[Day 55 recovery notes](docs/learnings/report-snapshots-and-query-shaped-indexes.md#day-55--resume-and-revert-a-concurrent-index-migration).
+
 ## Health endpoints
 
 ### GET /live

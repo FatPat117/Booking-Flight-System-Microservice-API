@@ -73,9 +73,34 @@ Measured on 300 000 entries (`EXPLAIN (ANALYZE, BUFFERS)`, before → after):
 The last row is the honest cost of "actor has no index": the query reads all 51 000 entries of the
 range to find about 100. When a real query needs "what did admin X do", it gets its own index.
 
-The indexes were built `CONCURRENTLY` (a migration with `transaction = false`), so building them
-never blocked the writes every request makes to `audit_logs`. If that fails halfway it leaves an
-`INVALID` index of the same name: drop it and run the migration again.
+### Day 55 — Resume and revert a concurrent index migration
+
+`CREATE INDEX CONCURRENTLY` allows ordinary writes during the build and requires execution
+outside a transaction. An interrupted build can leave an index whose `pg_index.indisvalid` is
+false. Because each of these three builds commits independently, an earlier index may already
+be valid even though TypeORM never recorded the migration as applied.
+
+The [migration](../../api/src/postgres/migrations/1790533600000-AddReportIndexes.ts) now checks
+each name in its table's schema and compares its definition. Keep a matching valid index,
+drop and rebuild a matching invalid index concurrently, and create an absent index. If an
+existing object has a different definition, stop with its name and leave it in place.
+`IF NOT EXISTS` alone checks the name. The [regression case](../../api/tests/integration/report-index-migration.integration.test.ts)
+cancels a real build, then proves `IF NOT EXISTS` returned normally while the index was still
+invalid. The repaired migration preserved the valid index's OID and recreated the invalid one.
+
+TypeORM 0.3.31 honors `transaction = false` on apply under the project's `each` mode. Its
+default revert path still starts a transaction, where PostgreSQL rejects concurrent drops.
+The [report-index revert command](../../README.md#database-migrations) uses the `none` override
+for this migration only and checks that it is the latest applied migration. Its `down` can
+resume after a partial revert because already absent indexes are skipped. Run apply and revert
+with a single migration runner. TypeORM runs `up` on pending migrations, so the recovery check
+does not audit indexes for a migration it already recorded as applied.
+
+The helper is local to `AddReportIndexes`, the only migration using this pattern. Extract shared
+migration infrastructure once repeated concrete cases establish its contract.
+
+See [PostgreSQL's concurrent index documentation](https://www.postgresql.org/docs/current/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY)
+and [TypeORM's transaction modes](https://typeorm.io/docs/migrations/faking/#transaction-modes).
 
 ## 3. An index does not fix counting
 
