@@ -1,6 +1,6 @@
 # Day 55 — Maintenance before phase E
 
-Status: in progress. Steps 0 and A completed. The [R0 entry criteria](../../docs/phase-e-plan.md#maintenance-before-e--separate-changes) still require the unit repairs and verification.
+Status: in progress. Steps 0, A and B completed. Step C and [R0 verification](../../docs/phase-e-plan.md#maintenance-before-e--separate-changes) are pending.
 
 ## Step 0 — Remeasure the API unit baseline
 
@@ -33,7 +33,6 @@ with the same runner message on every run:
 > Promise resolution is still pending but the event loop has already resolved
 
 This matches Day 54. The reporter shows cancellation before the configured timeout.
-Step B still needs the historical comparison and a controlled verification of the repair.
 
 | Run | Failing assertion | Expected | Actual |
 |---|---|---:|---:|
@@ -110,8 +109,37 @@ one migration, `AddReportIndexes1790533600000`, and the same three report indexe
 
 - API integration: **309 − 0 + 1 = 310**, all **310/310 passed**, with zero failures,
   cancellations or skips (119.789 s wall time).
-- API source and test type checks passed. No unit tests were added or removed. The Step 0
-  result is the latest unit baseline measurement.
+- API source and test type checks passed. No unit tests were added or removed in Step A.
 
-**Next:** Step B investigates the four simulator cancellations. The unit baseline and R0
-certification remain open.
+## Step B — Make the simulator timeout tests deterministic
+
+The same four simulator tests were cancelled in all three unit runs at Day 52 (`2cc10af`)
+and all three at Day 53 (`5195ea7`). Running the original simulator file alone reproduced
+the result both with and without Day 53's 60-second runner timeout. Day 53 records a historical
+640/640 pass without the original runner output or exact Node version, so the difference in
+the historical run conditions could not be verified.
+
+With a simulated network delay of zero, the first never-answer charge leaves only a promise
+waiting for an abort. The timer created by [`AbortSignal.timeout()` in Node v22.23.5](https://github.com/nodejs/node/blob/v22.23.5/lib/internal/abort_controller.js#L131-L152)
+calls `unref()`. The event loop can become idle before that timer fires, so the
+[`node:test` before-exit hook](https://github.com/nodejs/node/blob/v22.23.5/lib/internal/test_runner/harness.js#L202-L226)
+cancels the pending test and the three tests still queued behind it. The original file passed
+12/12 under a temporary referenced interval. Unreferencing that same interval brought back
+all four cancellations.
+
+The [two never-answer tests](../../api/tests/simulated-payment-gateway.test.ts) now inject the
+timer fixture introduced on Day 51. Each starts the call, lets the provider reach the scripted
+failure point, and then fires its own abort signal. The first case still checks that no charge
+can be refunded before retry. The lost-response case retries with a decline token for the same
+payment ID to verify that the provider returns the first charge's stored result. The test totals
+reconcile to **12 − 0 + 0 = 12** for the simulator and **640 − 0 + 0 = 640** for API unit.
+No test was skipped. The change is limited to the simulator test file and progress evidence.
+
+The simulator reported **12/12 passed in all ten focused and ten full-suite runs**. API test
+type checking passed. The full suite was green in **8/10** runs. One flight validation subtest
+returned `404` where it expected `422`. Another run hit the 60-second timeout in
+`flights.api.test.ts` and reported 626 results (15 flight tests unreported, one file-level
+cancellation). The timeout's cause and its relationship to Day 53's hang remain open.
+See the [historical runs, timer control and verification](evidence/day-55-step-b-simulator.md).
+
+**Next:** Step C investigates the intermittent HTTP assertions. R0 verification follows Step C.

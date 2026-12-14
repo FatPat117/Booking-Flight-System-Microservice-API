@@ -10,16 +10,17 @@ import {
   SIMULATOR_REFUND_FAILS_TWICE_TOKEN,
   SIMULATOR_SUCCESS_TOKEN,
   SIMULATOR_TIMEOUT_BEFORE_CHARGE_TOKEN,
+  type SimulatorTimers,
 } from "../src/payments/simulated-payment-gateway.js";
 
 const AMOUNT = vnd(3_000_000);
-/** Short enough that the "never answers" tokens keep the suite fast. */
-const SHORT_TIMEOUT_MS = 30;
+const TEST_TIMEOUT_MS = 30;
 
-function simulator(options: { delayMs?: number; timeoutMs?: number } = {}) {
+function simulator(timers?: SimulatorTimers) {
   return createSimulatedPaymentGateway({
-    delayMs: options.delayMs ?? 0,
-    timeoutMs: options.timeoutMs ?? SHORT_TIMEOUT_MS,
+    delayMs: 0,
+    timeoutMs: TEST_TIMEOUT_MS,
+    ...(timers === undefined ? {} : { timers }),
   });
 }
 
@@ -93,11 +94,9 @@ test("refunding a charge the simulator never made fails unknown_charge, not retr
 });
 
 /**
- * A clock the test drives (Day 51): the two tests below used to measure real
- * milliseconds (`elapsed >= 45 && < 1000`), the kind of bound a loaded machine
- * breaks. Here a wait resolves only when told to, and the timeout fires only
- * when the test aborts it. The "never answers" tokens still run on the real
- * clock with SHORT_TIMEOUT_MS, but assert only outcomes, never durations.
+ * The test controls when a simulated delay resolves and when the timeout
+ * fires. A charge that never answers cannot rely on AbortSignal.timeout()
+ * alone to keep the Node event loop alive (Day 55).
  */
 function manualTimers() {
   const waits: number[] = [];
@@ -170,10 +169,15 @@ test("the timeout aborts a slow call and answers unknown instead of waiting for 
 });
 
 test("tok_timeout_before_charge: the first charge never reaches the provider, so it takes no money; charging the same id again succeeds", async () => {
-  const gateway = simulator();
+  const clock = manualTimers();
+  const gateway = simulator(clock.timers);
   const request = charge(SIMULATOR_TIMEOUT_BEFORE_CHARGE_TOKEN);
 
-  assert.deepEqual(await gateway.charge(request), { outcome: "unknown", reason: "timeout" });
+  const pending = gateway.charge(request);
+  // Let the provider path run before firing the timeout, as in the lost-response case.
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  clock.fireTimeouts();
+  assert.deepEqual(await pending, { outcome: "unknown", reason: "timeout" });
   assert.deepEqual(await gateway.refund(refundOf(request.paymentId)), {
     outcome: "failed",
     reason: "unknown_charge",
@@ -187,12 +191,17 @@ test("tok_timeout_before_charge: the first charge never reaches the provider, so
 });
 
 test("tok_lost_response: the provider takes the money but the answer is lost; charging the same id again answers that charge instead of charging twice", async () => {
-  const gateway = simulator();
+  const clock = manualTimers();
+  const gateway = simulator(clock.timers);
   const request = charge(SIMULATOR_LOST_RESPONSE_TOKEN);
 
-  assert.deepEqual(await gateway.charge(request), { outcome: "unknown", reason: "timeout" });
+  const pending = gateway.charge(request);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  clock.fireTimeouts();
+  assert.deepEqual(await pending, { outcome: "unknown", reason: "timeout" });
 
-  assert.deepEqual(await gateway.charge(request), {
+  // A different token would be declined if the provider had not stored the first charge.
+  assert.deepEqual(await gateway.charge({ ...request, paymentMethodToken: SIMULATOR_DECLINE_TOKEN }), {
     outcome: "succeeded",
     providerReference: `sim_ch_${request.paymentId}`,
   });
